@@ -1,0 +1,18 @@
+package alterbot:plugin;
+
+interface types {
+    use alterbot:discord/users.{user-info};
+
+    record message-event {
+        id: string,
+        channel-id: string,
+        guild-id: option<string>,
+        author: user-info,
+        content: string,
+    }
+
+    variant bot-event {
+        message-create(message-event),
+        other(string),
+    }
+}

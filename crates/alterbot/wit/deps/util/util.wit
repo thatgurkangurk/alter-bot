@@ -1,0 +1,5 @@
+package alterbot:util;
+
+interface sanitise {
+    sanitise-pings: func(input: string) -> string;
+}

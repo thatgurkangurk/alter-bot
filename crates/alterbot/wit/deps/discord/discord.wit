@@ -1,0 +1,28 @@
+package alterbot:discord;
+
+interface messages {
+    send: func(channel-id: string, content: string) -> result<string, string>;
+    reply: func(channel-id: string, message-id: string, content: string) -> result<string, string>;
+    delete: func(channel-id: string, message-id: string) -> result<_, string>;
+    react: func(channel-id: string, message-id: string, emoji: string) -> result<_, string>;
+}
+
+interface channels {
+    record channel-info {
+        id: string,
+        name: string,
+        guild-id: option<string>,
+    }
+
+    get: func(channel-id: string) -> result<channel-info, string>;
+}
+
+interface users {
+    record user-info {
+        id: string,
+        username: string,
+        bot: bool,
+    }
+
+    get: func(user-id: string) -> result<user-info, string>;
+}

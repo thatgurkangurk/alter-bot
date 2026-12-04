@@ -1,0 +1,12 @@
+package alterbot:plugin;
+
+interface host {
+    enum log-level {
+        debug,
+        info,
+        warn,
+        error,
+    }
+
+    log: func(level: log-level, msg: string);
+}

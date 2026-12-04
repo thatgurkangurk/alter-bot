@@ -1,13 +1,17 @@
-use crate::module::{CommandScope, Module, ModuleEntry};
+use crate::module::{CommandScope, Module};
+use crate::wasm::load_all_modules;
 use anyhow::{Context, anyhow};
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
+use tracing::warn;
 use twilight_model::{
     application::interaction::{InteractionData, InteractionType},
     gateway::event::Event,
     gateway::payload::incoming::InteractionCreate,
     id::{Id, marker::GuildMarker},
 };
+
+static MODULES: OnceLock<Vec<&'static (dyn Module + 'static)>> = OnceLock::new();
 
 pub static MANAGER: LazyLock<ModuleManager> = LazyLock::new(ModuleManager::new);
 
@@ -18,19 +22,35 @@ pub struct ModuleManager {
 }
 
 impl ModuleManager {
+    pub async fn load_wasm() -> anyhow::Result<()> {
+        let http = crate::CTX.http.get().expect("CTX.http not initialized");
+        let plugins_dir = std::path::Path::new(crate::consts::DATA_DIR).join("plugins");
+        let loaded = load_all_modules(plugins_dir, http).await?;
+
+        if !loaded.is_empty() {
+            warn!("WASM support is experimental and breaking changes may happen");
+        }
+
+        MODULES
+            .set(loaded)
+            .map_err(|_| anyhow!("modules already loaded"))
+    }
+
     pub fn new() -> Self {
         let mut global_commands = HashMap::new();
         let mut guild_commands: HashMap<Id<GuildMarker>, HashMap<&'static str, _>> = HashMap::new();
-        let mut modules = Vec::new();
+        let modules = MODULES
+            .get()
+            .expect("ModuleManager::load_wasm() must be awaited before accessing MANAGER")
+            .clone();
 
-        for entry in inventory::iter::<ModuleEntry> {
+        for &module in &modules {
             tracing::info!(
-                module = %entry.module.name(),
+                module = %module.name(),
                 "registered"
             );
-            modules.push(entry.module);
 
-            for cmd in entry.module.commands() {
+            for cmd in module.commands() {
                 match cmd.scope {
                     CommandScope::Global => {
                         global_commands.insert(cmd.name, cmd);
@@ -55,10 +75,7 @@ impl ModuleManager {
     }
 
     pub async fn init(&self) -> anyhow::Result<()> {
-        let entries: Vec<&'static dyn Module> =
-            inventory::iter::<ModuleEntry>().map(|e| e.module).collect();
-
-        let sorted_modules = sort_modules_topologically(entries)?;
+        let sorted_modules = sort_modules_topologically(self.modules.clone())?;
 
         for module in sorted_modules {
             tracing::info!(module = %module.name(), "initialising module");

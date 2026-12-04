@@ -6,6 +6,7 @@ mod entity;
 mod module;
 mod module_manager;
 mod util;
+mod wasm;
 mod web;
 
 use alterconfig::ConfigManager;
@@ -14,7 +15,7 @@ use reqwest::ClientBuilder;
 use tokio::signal;
 use twilight_http::Client as HttpClient;
 
-use crate::module_manager::MANAGER;
+use crate::module_manager::{MANAGER, ModuleManager};
 pub use context::CTX;
 
 pub async fn start_bot(
@@ -68,7 +69,8 @@ pub async fn start_bot(
     }
 
     tracing::info!("initialising modules...");
-    MANAGER.init().await.context("running module init steps")?;
+    ModuleManager::load_wasm().await?;
+    MANAGER.init().await?;
 
     signal::ctrl_c().await?;
     tracing::info!("shutting down...");
