@@ -1,4 +1,7 @@
-use crate::wasm::host::{HostState, alterbot};
+use crate::wasm::host::{
+    HostState,
+    alterbot::{self, discord::users::MemberInfo},
+};
 use alterbot::discord::{
     channels::{ChannelInfo, Host as ChannelsHost},
     messages::Host as MessagesHost,
@@ -7,7 +10,7 @@ use alterbot::discord::{
 use twilight_http::request::channel::reaction::RequestReactionType;
 use twilight_model::id::{
     Id,
-    marker::{ChannelMarker, EmojiMarker, MessageMarker, UserMarker},
+    marker::{ChannelMarker, EmojiMarker, GuildMarker, MessageMarker, UserMarker},
 };
 
 impl MessagesHost for HostState {
@@ -158,8 +161,90 @@ impl UsersHost for HostState {
 
         Ok(UserInfo {
             id: user.id.to_string(),
-            username: user.name,
+            username: user
+                .global_name
+                .as_deref()
+                .unwrap_or(&user.name)
+                .to_string(),
             bot: user.bot,
+        })
+    }
+
+    async fn current(&mut self) -> Result<UserInfo, String> {
+        let user = crate::context::cache()
+            .current_user()
+            .ok_or_else(|| "current user missing from cache".to_string())?;
+
+        Ok(UserInfo {
+            id: user.id.to_string(),
+            username: user
+                .global_name
+                .as_deref()
+                .unwrap_or(&user.name)
+                .to_string(),
+            bot: user.bot,
+        })
+    }
+
+    async fn get_member(
+        &mut self,
+        guild_id: String,
+        user_id: String,
+    ) -> Result<MemberInfo, String> {
+        let gid = guild_id
+            .parse::<u64>()
+            .map(Id::<GuildMarker>::new)
+            .map_err(|_| "invalid guild_id".to_string())?;
+        let uid = user_id
+            .parse::<u64>()
+            .map(Id::<UserMarker>::new)
+            .map_err(|_| "invalid user_id".to_string())?;
+
+        if let (Some(cached_member), Some(cached_user)) = (
+            crate::context::cache().member(gid, uid),
+            crate::context::cache().user(uid),
+        ) {
+            return Ok(MemberInfo {
+                user: UserInfo {
+                    id: cached_user.id.to_string(),
+                    username: cached_user
+                        .global_name
+                        .as_deref()
+                        .unwrap_or(&cached_user.name)
+                        .to_string(),
+                    bot: cached_user.bot,
+                },
+                nick: cached_member.nick().map(str::to_owned),
+                roles: cached_member
+                    .roles()
+                    .iter()
+                    .map(|r| r.to_string())
+                    .collect(),
+            });
+        }
+
+        let member = self
+            .http
+            .guild_member(gid, uid)
+            .await
+            .map_err(|e| e.to_string())?
+            .model()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        Ok(MemberInfo {
+            user: UserInfo {
+                id: member.user.id.to_string(),
+                username: member
+                    .user
+                    .global_name
+                    .as_deref()
+                    .unwrap_or(&member.user.name)
+                    .to_string(),
+                bot: member.user.bot,
+            },
+            nick: member.nick,
+            roles: member.roles.into_iter().map(|r| r.to_string()).collect(),
         })
     }
 }

@@ -24,5 +24,13 @@ interface users {
         bot: bool,
     }
 
+    record member-info {
+        user: user-info,
+        nick: option<string>,
+        roles: list<string>,
+    }
+
     get: func(user-id: string) -> result<user-info, string>;
+    current: func() -> result<user-info, string>;
+    get-member: func(guild-id: string, user-id: string) -> result<member-info, string>;
 }

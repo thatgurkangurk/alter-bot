@@ -590,6 +590,17 @@ pub mod alterbot {
           f.debug_struct("UserInfo").field("id", &self.id).field("username", &self.username).field("bot", &self.bot).finish()
         }
       }
+      #[derive(Clone)]
+      pub struct MemberInfo {
+        pub user: UserInfo,
+        pub nick: ::core::option::Option<_rt::String>,
+        pub roles: _rt::Vec::<_rt::String>,
+      }
+      impl ::core::fmt::Debug for MemberInfo {
+        fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+          f.debug_struct("MemberInfo").field("user", &self.user).field("nick", &self.nick).field("roles", &self.roles).finish()
+        }
+      }
       #[allow(unused_unsafe, clippy::all)]
       #[allow(async_fn_in_trait)]
       pub fn get(user_id: &str,) -> ::core::result::Result<UserInfo,_rt::String>{
@@ -649,6 +660,165 @@ pub mod alterbot {
             _ => _rt::invalid_enum_discriminant(),
           };
           result14
+        }
+      }
+      #[allow(unused_unsafe, clippy::all)]
+      #[allow(async_fn_in_trait)]
+      pub fn current() -> ::core::result::Result<UserInfo,_rt::String>{
+        unsafe {
+
+          #[cfg_attr(target_pointer_width="64", repr(align(8)))]
+          #[cfg_attr(target_pointer_width="32", repr(align(4)))]
+          struct RetArea([::core::mem::MaybeUninit::<u8>; 6*::core::mem::size_of::<*const u8>()]);
+          let mut ret_area = RetArea([::core::mem::MaybeUninit::uninit(); 6*::core::mem::size_of::<*const u8>()]);
+          let ptr0 = ret_area.0.as_mut_ptr().cast::<u8>();
+          #[cfg(target_arch = "wasm32")]
+          #[link(wasm_import_module = "alterbot:discord/users")]
+          unsafe extern "C" {
+            #[link_name = "current"]
+            fn wit_import1(_: *mut u8, );
+          }
+
+          #[cfg(not(target_arch = "wasm32"))]
+          unsafe extern "C" fn wit_import1(_: *mut u8, ) { unreachable!() }
+          wit_import1(ptr0);
+          let l2 = i32::from(*ptr0.add(0).cast::<u8>());
+          let result13 = match l2 {
+            0 => {
+              let e = {
+                let l3 = *ptr0.add(::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l4 = *ptr0.add(2*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let len5 = l4;
+                let bytes5 = _rt::Vec::from_raw_parts(l3.cast(), len5, len5);
+                let l6 = *ptr0.add(3*::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l7 = *ptr0.add(4*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let len8 = l7;
+                let bytes8 = _rt::Vec::from_raw_parts(l6.cast(), len8, len8);
+                let l9 = i32::from(*ptr0.add(5*::core::mem::size_of::<*const u8>()).cast::<u8>());
+
+                UserInfo{
+                  id: _rt::string_lift(bytes5),
+                  username: _rt::string_lift(bytes8),
+                  bot: _rt::bool_lift(l9 as u8),
+                }
+              };
+              Ok(e)
+            }
+            1 => {
+              let e = {
+                let l10 = *ptr0.add(::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l11 = *ptr0.add(2*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let len12 = l11;
+                let bytes12 = _rt::Vec::from_raw_parts(l10.cast(), len12, len12);
+
+                _rt::string_lift(bytes12)
+              };
+              Err(e)
+            }
+            _ => _rt::invalid_enum_discriminant(),
+          };
+          result13
+        }
+      }
+      #[allow(unused_unsafe, clippy::all)]
+      #[allow(async_fn_in_trait)]
+      pub fn get_member(guild_id: &str,user_id: &str,) -> ::core::result::Result<MemberInfo,_rt::String>{
+        unsafe {
+
+          #[cfg_attr(target_pointer_width="64", repr(align(8)))]
+          #[cfg_attr(target_pointer_width="32", repr(align(4)))]
+          struct RetArea([::core::mem::MaybeUninit::<u8>; 11*::core::mem::size_of::<*const u8>()]);
+          let mut ret_area = RetArea([::core::mem::MaybeUninit::uninit(); 11*::core::mem::size_of::<*const u8>()]);
+          let vec0 = guild_id;
+          let ptr0 = vec0.as_ptr().cast::<u8>();
+          let len0 = vec0.len();
+          let vec1 = user_id;
+          let ptr1 = vec1.as_ptr().cast::<u8>();
+          let len1 = vec1.len();
+          let ptr2 = ret_area.0.as_mut_ptr().cast::<u8>();
+          #[cfg(target_arch = "wasm32")]
+          #[link(wasm_import_module = "alterbot:discord/users")]
+          unsafe extern "C" {
+            #[link_name = "get-member"]
+            fn wit_import3(_: *mut u8, _: usize, _: *mut u8, _: usize, _: *mut u8, );
+          }
+
+          #[cfg(not(target_arch = "wasm32"))]
+          unsafe extern "C" fn wit_import3(_: *mut u8, _: usize, _: *mut u8, _: usize, _: *mut u8, ) { unreachable!() }
+          wit_import3(ptr0.cast_mut(), len0, ptr1.cast_mut(), len1, ptr2);
+          let l4 = i32::from(*ptr2.add(0).cast::<u8>());
+          let result25 = match l4 {
+            0 => {
+              let e = {
+                let l5 = *ptr2.add(::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l6 = *ptr2.add(2*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let len7 = l6;
+                let bytes7 = _rt::Vec::from_raw_parts(l5.cast(), len7, len7);
+                let l8 = *ptr2.add(3*::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l9 = *ptr2.add(4*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let len10 = l9;
+                let bytes10 = _rt::Vec::from_raw_parts(l8.cast(), len10, len10);
+                let l11 = i32::from(*ptr2.add(5*::core::mem::size_of::<*const u8>()).cast::<u8>());
+                let l12 = i32::from(*ptr2.add(6*::core::mem::size_of::<*const u8>()).cast::<u8>());
+                let l16 = *ptr2.add(9*::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l17 = *ptr2.add(10*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let base21 = l16;
+                let len21 = l17;
+                let mut result21 = _rt::Vec::with_capacity(len21);
+                for i in 0..len21 {
+                  let base = base21.add(i * (2*::core::mem::size_of::<*const u8>()));
+                  let e21 = {
+                    let l18 = *base.add(0).cast::<*mut u8>();
+                    let l19 = *base.add(::core::mem::size_of::<*const u8>()).cast::<usize>();
+                    let len20 = l19;
+                    let bytes20 = _rt::Vec::from_raw_parts(l18.cast(), len20, len20);
+
+                    _rt::string_lift(bytes20)
+                  };
+                  result21.push(e21);
+                }
+                _rt::cabi_dealloc(base21, len21 * (2*::core::mem::size_of::<*const u8>()), ::core::mem::size_of::<*const u8>());
+
+                MemberInfo{
+                  user: UserInfo{
+                    id: _rt::string_lift(bytes7),
+                    username: _rt::string_lift(bytes10),
+                    bot: _rt::bool_lift(l11 as u8),
+                  },
+                  nick: match l12 {
+                    0 => None,
+                    1 => {
+                      let e = {
+                        let l13 = *ptr2.add(7*::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                        let l14 = *ptr2.add(8*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                        let len15 = l14;
+                        let bytes15 = _rt::Vec::from_raw_parts(l13.cast(), len15, len15);
+
+                        _rt::string_lift(bytes15)
+                      };
+                      Some(e)
+                    }
+                    _ => _rt::invalid_enum_discriminant(),
+                  },
+                  roles: result21,
+                }
+              };
+              Ok(e)
+            }
+            1 => {
+              let e = {
+                let l22 = *ptr2.add(::core::mem::size_of::<*const u8>()).cast::<*mut u8>();
+                let l23 = *ptr2.add(2*::core::mem::size_of::<*const u8>()).cast::<usize>();
+                let len24 = l23;
+                let bytes24 = _rt::Vec::from_raw_parts(l22.cast(), len24, len24);
+
+                _rt::string_lift(bytes24)
+              };
+              Err(e)
+            }
+            _ => _rt::invalid_enum_discriminant(),
+          };
+          result25
         }
       }
 
@@ -851,11 +1021,6 @@ mod _rt {
       val != 0
     }
   }
-  
-  #[cfg(target_arch = "wasm32")]
-  pub fn run_ctors_once() {
-    wit_bindgen::rt::run_ctors_once();
-  }
   pub unsafe fn cabi_dealloc(ptr: *mut u8, size: usize, align: usize) {
     if size == 0 {
       return;
@@ -864,6 +1029,11 @@ mod _rt {
       let layout = alloc::Layout::from_size_align_unchecked(size, align);
       alloc::dealloc(ptr, layout);
     }
+  }
+  
+  #[cfg(target_arch = "wasm32")]
+  pub fn run_ctors_once() {
+    wit_bindgen::rt::run_ctors_once();
   }
   pub use alloc_crate::alloc;
   extern crate alloc as alloc_crate;
@@ -898,8 +1068,8 @@ macro_rules! __export_alterbot_impl {
     #[unsafe(link_section = "component-type:wit-bindgen:0.63.0:alterbot:plugin:alterbot:imports and exports")]
     #[doc(hidden)]
     #[allow(clippy::octal_escapes)]
-    pub static __WIT_BINDGEN_COMPONENT_TYPE: [u8; 1022] = *b"\
-\0asm\x0d\0\x01\0\0\x19\x16wit-component-encoding\x04\0\x07\xff\x06\x01A\x02\x01\
+    pub static __WIT_BINDGEN_COMPONENT_TYPE: [u8; 1129] = *b"\
+\0asm\x0d\0\x01\0\0\x19\x16wit-component-encoding\x04\0\x07\xea\x07\x01A\x02\x01\
 A\x19\x01B\x04\x01m\x04\x05debug\x04info\x04warn\x05error\x04\0\x09log-level\x03\
 \0\0\x01@\x02\x05level\x01\x03msgs\x01\0\x04\0\x03log\x01\x02\x03\0\x14alterbot:\
 plugin/host\x05\0\x01B\x02\x01@\x01\x05inputs\0s\x04\0\x0esanitise-pings\x01\0\x03\
@@ -910,18 +1080,21 @@ message-ids\0\x03\x04\0\x06delete\x01\x04\x01@\x03\x0achannel-ids\x0amessage-ids
 \x05emojis\0\x03\x04\0\x05react\x01\x05\x03\0\x19alterbot:discord/messages\x05\x02\
 \x01B\x06\x01ks\x01r\x03\x02ids\x04names\x08guild-id\0\x04\0\x0cchannel-info\x03\
 \0\x01\x01j\x01\x02\x01s\x01@\x01\x0achannel-ids\0\x03\x04\0\x03get\x01\x04\x03\0\
-\x19alterbot:discord/channels\x05\x03\x01B\x05\x01r\x03\x02ids\x08usernames\x03b\
-ot\x7f\x04\0\x09user-info\x03\0\0\x01j\x01\x01\x01s\x01@\x01\x07user-ids\0\x02\x04\
-\0\x03get\x01\x03\x03\0\x16alterbot:discord/users\x05\x04\x02\x03\0\x04\x09user-\
-info\x01B\x07\x02\x03\x02\x01\x05\x04\0\x09user-info\x03\0\0\x01ks\x01r\x05\x02i\
-ds\x0achannel-ids\x08guild-id\x02\x06author\x01\x07contents\x04\0\x0dmessage-eve\
-nt\x03\0\x03\x01q\x02\x0emessage-create\x01\x04\0\x05other\x01s\0\x04\0\x09bot-e\
-vent\x03\0\x05\x03\0\x15alterbot:plugin/types\x05\x06\x02\x03\0\x05\x09bot-event\
-\x03\0\x09bot-event\x03\0\x07\x01@\0\0s\x04\0\x04name\x01\x09\x01ps\x01@\0\0\x0a\
-\x04\0\x0adepends-on\x01\x0b\x01j\0\x01s\x01@\0\0\x0c\x04\0\x04init\x01\x0d\x01@\
-\x01\x05event\x08\0\x0c\x04\0\x0chandle-event\x01\x0e\x04\0\x18alterbot:plugin/a\
-lterbot\x04\0\x0b\x0e\x01\0\x08alterbot\x03\0\0\0G\x09producers\x01\x0cprocessed\
--by\x02\x0dwit-component\x070.262.0\x10wit-bindgen-rust\x060.63.0";
+\x19alterbot:discord/channels\x05\x03\x01B\x0e\x01r\x03\x02ids\x08usernames\x03b\
+ot\x7f\x04\0\x09user-info\x03\0\0\x01ks\x01ps\x01r\x03\x04user\x01\x04nick\x02\x05\
+roles\x03\x04\0\x0bmember-info\x03\0\x04\x01j\x01\x01\x01s\x01@\x01\x07user-ids\0\
+\x06\x04\0\x03get\x01\x07\x01@\0\0\x06\x04\0\x07current\x01\x08\x01j\x01\x05\x01\
+s\x01@\x02\x08guild-ids\x07user-ids\0\x09\x04\0\x0aget-member\x01\x0a\x03\0\x16a\
+lterbot:discord/users\x05\x04\x02\x03\0\x04\x09user-info\x01B\x07\x02\x03\x02\x01\
+\x05\x04\0\x09user-info\x03\0\0\x01ks\x01r\x05\x02ids\x0achannel-ids\x08guild-id\
+\x02\x06author\x01\x07contents\x04\0\x0dmessage-event\x03\0\x03\x01q\x02\x0emess\
+age-create\x01\x04\0\x05other\x01s\0\x04\0\x09bot-event\x03\0\x05\x03\0\x15alter\
+bot:plugin/types\x05\x06\x02\x03\0\x05\x09bot-event\x03\0\x09bot-event\x03\0\x07\
+\x01@\0\0s\x04\0\x04name\x01\x09\x01ps\x01@\0\0\x0a\x04\0\x0adepends-on\x01\x0b\x01\
+j\0\x01s\x01@\0\0\x0c\x04\0\x04init\x01\x0d\x01@\x01\x05event\x08\0\x0c\x04\0\x0c\
+handle-event\x01\x0e\x04\0\x18alterbot:plugin/alterbot\x04\0\x0b\x0e\x01\0\x08al\
+terbot\x03\0\0\0G\x09producers\x01\x0cprocessed-by\x02\x0dwit-component\x070.262\
+.0\x10wit-bindgen-rust\x060.63.0";
   };
   )
 }
@@ -932,8 +1105,8 @@ pub use __export_alterbot_impl as export;
 #[unsafe(link_section = "component-type:wit-bindgen:0.63.0:alterbot:plugin:alterbot-with-all-of-its-exports-removed:encoded world")]
 #[doc(hidden)]
 #[allow(clippy::octal_escapes)]
-pub static __WIT_BINDGEN_COMPONENT_TYPE: [u8; 1001] = *b"\
-\0asm\x0d\0\x01\0\0\x19\x16wit-component-encoding\x04\0\x07\xca\x06\x01A\x02\x01\
+pub static __WIT_BINDGEN_COMPONENT_TYPE: [u8; 1108] = *b"\
+\0asm\x0d\0\x01\0\0\x19\x16wit-component-encoding\x04\0\x07\xb5\x07\x01A\x02\x01\
 A\x0f\x01B\x04\x01m\x04\x05debug\x04info\x04warn\x05error\x04\0\x09log-level\x03\
 \0\0\x01@\x02\x05level\x01\x03msgs\x01\0\x04\0\x03log\x01\x02\x03\0\x14alterbot:\
 plugin/host\x05\0\x01B\x02\x01@\x01\x05inputs\0s\x04\0\x0esanitise-pings\x01\0\x03\
@@ -944,17 +1117,19 @@ message-ids\0\x03\x04\0\x06delete\x01\x04\x01@\x03\x0achannel-ids\x0amessage-ids
 \x05emojis\0\x03\x04\0\x05react\x01\x05\x03\0\x19alterbot:discord/messages\x05\x02\
 \x01B\x06\x01ks\x01r\x03\x02ids\x04names\x08guild-id\0\x04\0\x0cchannel-info\x03\
 \0\x01\x01j\x01\x02\x01s\x01@\x01\x0achannel-ids\0\x03\x04\0\x03get\x01\x04\x03\0\
-\x19alterbot:discord/channels\x05\x03\x01B\x05\x01r\x03\x02ids\x08usernames\x03b\
-ot\x7f\x04\0\x09user-info\x03\0\0\x01j\x01\x01\x01s\x01@\x01\x07user-ids\0\x02\x04\
-\0\x03get\x01\x03\x03\0\x16alterbot:discord/users\x05\x04\x02\x03\0\x04\x09user-\
-info\x01B\x07\x02\x03\x02\x01\x05\x04\0\x09user-info\x03\0\0\x01ks\x01r\x05\x02i\
-ds\x0achannel-ids\x08guild-id\x02\x06author\x01\x07contents\x04\0\x0dmessage-eve\
-nt\x03\0\x03\x01q\x02\x0emessage-create\x01\x04\0\x05other\x01s\0\x04\0\x09bot-e\
-vent\x03\0\x05\x03\0\x15alterbot:plugin/types\x05\x06\x02\x03\0\x05\x09bot-event\
-\x03\0\x09bot-event\x03\0\x07\x04\08alterbot:plugin/alterbot-with-all-of-its-exp\
-orts-removed\x04\0\x0b.\x01\0(alterbot-with-all-of-its-exports-removed\x03\0\0\0\
-G\x09producers\x01\x0cprocessed-by\x02\x0dwit-component\x070.262.0\x10wit-bindge\
-n-rust\x060.63.0";
+\x19alterbot:discord/channels\x05\x03\x01B\x0e\x01r\x03\x02ids\x08usernames\x03b\
+ot\x7f\x04\0\x09user-info\x03\0\0\x01ks\x01ps\x01r\x03\x04user\x01\x04nick\x02\x05\
+roles\x03\x04\0\x0bmember-info\x03\0\x04\x01j\x01\x01\x01s\x01@\x01\x07user-ids\0\
+\x06\x04\0\x03get\x01\x07\x01@\0\0\x06\x04\0\x07current\x01\x08\x01j\x01\x05\x01\
+s\x01@\x02\x08guild-ids\x07user-ids\0\x09\x04\0\x0aget-member\x01\x0a\x03\0\x16a\
+lterbot:discord/users\x05\x04\x02\x03\0\x04\x09user-info\x01B\x07\x02\x03\x02\x01\
+\x05\x04\0\x09user-info\x03\0\0\x01ks\x01r\x05\x02ids\x0achannel-ids\x08guild-id\
+\x02\x06author\x01\x07contents\x04\0\x0dmessage-event\x03\0\x03\x01q\x02\x0emess\
+age-create\x01\x04\0\x05other\x01s\0\x04\0\x09bot-event\x03\0\x05\x03\0\x15alter\
+bot:plugin/types\x05\x06\x02\x03\0\x05\x09bot-event\x03\0\x09bot-event\x03\0\x07\
+\x04\08alterbot:plugin/alterbot-with-all-of-its-exports-removed\x04\0\x0b.\x01\0\
+(alterbot-with-all-of-its-exports-removed\x03\0\0\0G\x09producers\x01\x0cprocess\
+ed-by\x02\x0dwit-component\x070.262.0\x10wit-bindgen-rust\x060.63.0";
 
 #[inline(never)]
 #[doc(hidden)]
