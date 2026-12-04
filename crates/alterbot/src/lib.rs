@@ -53,6 +53,7 @@ pub async fn start_bot(
         .context("failed to build reqwest client")?;
 
     context::init_early(app.id, http, config_manager, http_client);
+    ModuleManager::load_wasm().await?;
 
     if sync_commands {
         tracing::info!("syncing application commands...");
@@ -69,7 +70,6 @@ pub async fn start_bot(
     }
 
     tracing::info!("initialising modules...");
-    ModuleManager::load_wasm().await?;
     MANAGER.init().await?;
 
     signal::ctrl_c().await?;
