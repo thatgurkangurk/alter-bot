@@ -1,8 +1,10 @@
 [package]
-name = "alterbot"
+name = "alterbot-sdk"
 edition = "2024"
 
 [lib]
 
 [dependencies]
 wit-bindgen = "0.51"
+
+[workspace]
