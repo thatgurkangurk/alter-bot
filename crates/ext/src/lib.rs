@@ -5,194 +5,260 @@ pub mod discord;
 pub mod plugin;
 pub mod util;
 
+pub use abi_stable;
+pub use async_ffi;
+
 pub use twilight_model;
 
-pub trait Guest: Send + Sync + 'static {
-    fn name() -> String;
+use std::sync::OnceLock;
 
-    fn depends_on() -> Vec<String> {
-        Vec::new()
+use abi::{FfiBytes, FfiJson};
+use abi_stable::std_types::RStr;
+use plugin::types::{FfiCommandScope, PluginCommand};
+use twilight_model::{
+    application::interaction::application_command::CommandData,
+    gateway::payload::incoming::InteractionCreate,
+};
+
+#[doc(hidden)]
+pub fn __alterbot_rt() -> &'static tokio::runtime::Runtime {
+    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("failed to build alterbot plugin Tokio runtime")
+    })
+}
+
+#[doc(hidden)]
+pub fn __alterbot_select_command(
+    commands: Vec<PluginCommand>,
+    name: &str,
+    guild_id: Option<u64>,
+) -> Option<PluginCommand> {
+    let mut global_match = None;
+
+    for cmd in commands {
+        if cmd.name != name {
+            continue;
+        }
+
+        match (guild_id, cmd.scope) {
+            (Some(gid), FfiCommandScope::Guild(cmd_gid)) if gid == cmd_gid => {
+                return Some(cmd);
+            }
+            (_, FfiCommandScope::Global) if global_match.is_none() => {
+                global_match = Some(cmd);
+            }
+            _ => {}
+        }
     }
 
-    fn commands() -> Vec<crate::plugin::types::PluginCommand> {
-        Vec::new()
-    }
+    global_match
+}
 
-    fn init() -> impl std::future::Future<Output = Result<(), String>> + Send {
-        async { Ok(()) }
-    }
+#[doc(hidden)]
+pub fn __alterbot_decode_command_args(
+    interaction_bytes: FfiBytes,
+    data_bytes: FfiBytes,
+) -> Result<(InteractionCreate, CommandData), String> {
+    let interaction = FfiJson::<InteractionCreate>::from(interaction_bytes)
+        .decode()
+        .map_err(|e| format!("Failed to decode InteractionCreate: {e}"))?;
 
-    fn handle_event(
-        _event: crate::plugin::types::BotEvent,
-    ) -> impl std::future::Future<Output = Result<(), String>> + Send {
-        async { Ok(()) }
-    }
+    let data = FfiJson::<CommandData>::from(data_bytes)
+        .decode()
+        .map_err(|e| format!("Failed to decode CommandData: {e}"))?;
+
+    Ok((interaction, data))
+}
+
+#[doc(hidden)]
+pub fn __alterbot_str_from_rstr(s: RStr<'_>) -> String {
+    s.to_string()
 }
 
 #[macro_export]
 macro_rules! export {
     ($plugin:ty) => {
-        static __ALTERBOT_RT: std::sync::OnceLock<$crate::abi::TokioRuntime> =
-            std::sync::OnceLock::new();
-
-        fn __alterbot_rt() -> &'static $crate::abi::TokioRuntime {
-            __ALTERBOT_RT.get_or_init(|| {
-                $crate::abi::TokioBuilder::new_multi_thread()
-                    .enable_all()
-                    .build()
-                    .expect("failed to build plugin Tokio runtime")
-            })
+        #[$crate::abi_stable::export_root_module]
+        pub fn __alterbot_root_module() -> $crate::abi::PluginModuleRef {
+            use $crate::abi_stable::prefix_type::PrefixTypeTrait;
+            $crate::abi::PluginModule {
+                name: __alterbot_name,
+                depends_on: __alterbot_depends_on,
+                commands: __alterbot_commands,
+                init: __alterbot_init,
+                run_command: __alterbot_run_command,
+                autocomplete: __alterbot_autocomplete,
+                handle_event: __alterbot_handle_event,
+            }
+            .leak_into_prefix()
         }
 
-        extern "C" fn __alterbot_name() -> $crate::abi::FfiString {
+        extern "C" fn __alterbot_name() -> $crate::abi_stable::std_types::RString {
             <$plugin as $crate::Guest>::name().into()
         }
 
-        extern "C" fn __alterbot_depends_on() -> $crate::abi::FfiVec<$crate::abi::FfiString> {
+        extern "C" fn __alterbot_depends_on()
+        -> $crate::abi_stable::std_types::RVec<$crate::abi_stable::std_types::RString> {
             <$plugin as $crate::Guest>::depends_on()
                 .into_iter()
                 .map(Into::into)
                 .collect()
         }
 
-        extern "C" fn __alterbot_init(
-            host: $crate::abi::HostContext,
-        ) -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
-            let _ = $crate::abi::HOST.set(host);
-            let handle = __alterbot_rt().spawn(<$plugin as $crate::Guest>::init());
-            $crate::abi::AbiFuture::new(async move {
-                match handle.await {
-                    Ok(Ok(())) => $crate::abi::FfiResult::ROk(()),
-                    Ok(Err(e)) => $crate::abi::FfiResult::RErr(e.into()),
-                    Err(e) => {
-                        $crate::abi::FfiResult::RErr(format!("plugin init panicked: {e}").into())
-                    }
-                }
-            })
-        }
-
-        extern "C" fn __alterbot_handle_event(
-            event: $crate::plugin::types::BotEvent,
-        ) -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
-            let handle = __alterbot_rt().spawn(<$plugin as $crate::Guest>::handle_event(event));
-            $crate::abi::AbiFuture::new(async move {
-                match handle.await {
-                    Ok(Ok(())) => $crate::abi::FfiResult::ROk(()),
-                    Ok(Err(e)) => $crate::abi::FfiResult::RErr(e.into()),
-                    Err(e) => {
-                        $crate::abi::FfiResult::RErr(format!("plugin event panicked: {e}").into())
-                    }
-                }
-            })
-        }
-
         extern "C" fn __alterbot_commands()
-        -> $crate::abi::FfiVec<$crate::plugin::types::FfiCommandDef> {
+        -> $crate::abi_stable::std_types::RVec<$crate::plugin::types::FfiCommandDef> {
             <$plugin as $crate::Guest>::commands()
                 .into_iter()
-                .filter_map(|cmd| match cmd.into_ffi() {
-                    Ok(def) => Some(def),
-                    Err(e) => {
-                        $crate::plugin::host::log(
-                            $crate::plugin::host::LogLevel::Error,
-                            &format!("Failed to serialize plugin command: {e}"),
-                        );
-                        None
+                .map(|cmd| {
+                    let command = $crate::abi::FfiJson::new(&(cmd.builder)())
+                        .expect("failed to encode plugin Command")
+                        .into_bytes();
+
+                    $crate::plugin::types::FfiCommandDef {
+                        name: cmd.name.into(),
+                        scope: cmd.scope,
+                        command,
+                        has_autocomplete: cmd.autocomplete.is_some(),
                     }
                 })
                 .collect()
         }
 
-        extern "C" fn __alterbot_run_command(
-            name: $crate::abi::FfiStr<'_>,
-            interaction: $crate::abi::FfiBytes,
-            data: $crate::abi::FfiBytes,
-        ) -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
-            let cmd_name = name.to_string();
-            let handle = __alterbot_rt().spawn(async move {
-                let cmd = <$plugin as $crate::Guest>::commands()
-                    .into_iter()
-                    .find(|c| c.name == cmd_name)
-                    .ok_or_else(|| format!("Unknown command: {cmd_name}"))?;
+        extern "C" fn __alterbot_init(
+            ctx: $crate::abi::HostContext,
+        ) -> $crate::abi::AbiFuture<
+            $crate::abi_stable::std_types::RResult<(), $crate::abi_stable::std_types::RString>,
+        > {
+            use $crate::async_ffi::FutureExt;
 
-                let interaction = $crate::abi::FfiJson::from(interaction)
-                    .decode()
-                    .map_err(|e| format!("Failed to decode InteractionCreate: {e}"))?;
-                let data = $crate::abi::FfiJson::from(data)
-                    .decode()
-                    .map_err(|e| format!("Failed to decode CommandData: {e}"))?;
+            $crate::abi::set_host_context(ctx);
 
-                (cmd.run)(interaction, data).await
-            });
+            async move {
+                let handle = $crate::__alterbot_rt()
+                    .spawn(async move { <$plugin as $crate::Guest>::init().await });
 
-            $crate::abi::AbiFuture::new(async move {
-                match handle.await {
-                    Ok(Ok(())) => $crate::abi::FfiResult::ROk(()),
-                    Ok(Err(e)) => $crate::abi::FfiResult::RErr(e.into()),
-                    Err(e) => {
-                        $crate::abi::FfiResult::RErr(format!("plugin command panicked: {e}").into())
-                    }
+                let res = match handle.await {
+                    Ok(inner) => inner,
+                    Err(e) => Err(format!("plugin init panicked: {e}")),
+                };
+
+                match res {
+                    Ok(()) => $crate::abi_stable::std_types::RResult::ROk(()),
+                    Err(e) => $crate::abi_stable::std_types::RResult::RErr(e.into()),
                 }
-            })
+            }
+            .into_ffi()
+        }
+
+        extern "C" fn __alterbot_run_command(
+            cmd_name: $crate::abi_stable::std_types::RStr<'_>,
+            interaction_bytes: $crate::abi::FfiBytes,
+            data_bytes: $crate::abi::FfiBytes,
+        ) -> $crate::abi::AbiFuture<
+            $crate::abi_stable::std_types::RResult<(), $crate::abi_stable::std_types::RString>,
+        > {
+            use $crate::async_ffi::FutureExt;
+
+            let cmd_name = cmd_name.into_string();
+
+            async move {
+                let handle = $crate::__alterbot_rt().spawn(async move {
+                    let (interaction, data) =
+                        $crate::__alterbot_decode_command_args(interaction_bytes, data_bytes)?;
+
+                    let guild_id = interaction.guild_id.map(|id| id.get());
+                    let cmd = $crate::__alterbot_select_command(
+                        <$plugin as $crate::Guest>::commands(),
+                        &cmd_name,
+                        guild_id,
+                    )
+                    .ok_or_else(|| format!("Unknown command '{cmd_name}'"))?;
+
+                    (cmd.run)(interaction, data).await
+                });
+
+                let res = match handle.await {
+                    Ok(inner) => inner,
+                    Err(e) => Err(format!("plugin command panicked: {e}")),
+                };
+
+                match res {
+                    Ok(()) => $crate::abi_stable::std_types::RResult::ROk(()),
+                    Err(e) => $crate::abi_stable::std_types::RResult::RErr(e.into()),
+                }
+            }
+            .into_ffi()
         }
 
         extern "C" fn __alterbot_autocomplete(
-            name: $crate::abi::FfiStr<'_>,
-            interaction: $crate::abi::FfiBytes,
-            data: $crate::abi::FfiBytes,
-        ) -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
-            let cmd_name = name.to_string();
-            let handle = __alterbot_rt().spawn(async move {
-                let cmd = <$plugin as $crate::Guest>::commands()
-                    .into_iter()
-                    .find(|c| c.name == cmd_name)
-                    .ok_or_else(|| format!("Unknown command: {cmd_name}"))?;
+            cmd_name: $crate::abi_stable::std_types::RStr<'_>,
+            interaction_bytes: $crate::abi::FfiBytes,
+            data_bytes: $crate::abi::FfiBytes,
+        ) -> $crate::abi::AbiFuture<
+            $crate::abi_stable::std_types::RResult<(), $crate::abi_stable::std_types::RString>,
+        > {
+            use $crate::async_ffi::FutureExt;
 
-                let Some(ac_fn) = cmd.autocomplete else {
-                    return Ok(());
+            let cmd_name = cmd_name.into_string();
+
+            async move {
+                let handle = $crate::__alterbot_rt().spawn(async move {
+                    let (interaction, data) =
+                        $crate::__alterbot_decode_command_args(interaction_bytes, data_bytes)?;
+
+                    let guild_id = interaction.guild_id.map(|id| id.get());
+                    let cmd = $crate::__alterbot_select_command(
+                        <$plugin as $crate::Guest>::commands(),
+                        &cmd_name,
+                        guild_id,
+                    )
+                    .ok_or_else(|| format!("Unknown command '{cmd_name}'"))?;
+
+                    match cmd.autocomplete {
+                        Some(autocomplete) => autocomplete(interaction, data).await,
+                        None => Ok(()),
+                    }
+                });
+
+                let res = match handle.await {
+                    Ok(inner) => inner,
+                    Err(e) => Err(format!("plugin autocomplete panicked: {e}")),
                 };
 
-                let interaction = $crate::abi::FfiJson::from(interaction)
-                    .decode()
-                    .map_err(|e| format!("Failed to decode InteractionCreate: {e}"))?;
-                let data = $crate::abi::FfiJson::from(data)
-                    .decode()
-                    .map_err(|e| format!("Failed to decode CommandData: {e}"))?;
-
-                ac_fn(interaction, data).await
-            });
-
-            $crate::abi::AbiFuture::new(async move {
-                match handle.await {
-                    Ok(Ok(())) => $crate::abi::FfiResult::ROk(()),
-                    Ok(Err(e)) => $crate::abi::FfiResult::RErr(e.into()),
-                    Err(e) => $crate::abi::FfiResult::RErr(
-                        format!("plugin autocomplete panicked: {e}").into(),
-                    ),
+                match res {
+                    Ok(()) => $crate::abi_stable::std_types::RResult::ROk(()),
+                    Err(e) => $crate::abi_stable::std_types::RResult::RErr(e.into()),
                 }
-            })
-        }
-
-        pub extern "C" fn __alterbot_instantiate_root_module() -> $crate::abi::FfiResult<
-            $crate::abi::FfiPrefixRef<$crate::abi::FfiErasedPrefix>,
-            $crate::abi::FfiRootModuleError,
-        > {
-            use $crate::abi::PrefixTypeTrait;
-            let module = $crate::abi::PluginModule {
-                name: __alterbot_name,
-                depends_on: __alterbot_depends_on,
-                init: __alterbot_init,
-                handle_event: __alterbot_handle_event,
-                commands: __alterbot_commands,
-                run_command: __alterbot_run_command,
-                autocomplete: __alterbot_autocomplete,
             }
-            .leak_into_prefix();
-            $crate::abi::FfiResult::ROk($crate::abi::erase_plugin_module(module))
+            .into_ffi()
         }
 
-        #[unsafe(export_name = "_1as_0lib_1header_0root_bmodule_bloader")]
-        pub static LIB_HEADER: $crate::abi::FfiLibHeader =
-            $crate::abi::make_lib_header(__alterbot_instantiate_root_module);
+        extern "C" fn __alterbot_handle_event(
+            event: $crate::plugin::types::BotEvent,
+        ) -> $crate::abi::AbiFuture<
+            $crate::abi_stable::std_types::RResult<(), $crate::abi_stable::std_types::RString>,
+        > {
+            use $crate::async_ffi::FutureExt;
+
+            async move {
+                let handle = $crate::__alterbot_rt()
+                    .spawn(async move { <$plugin as $crate::Guest>::handle_event(event).await });
+
+                let res = match handle.await {
+                    Ok(inner) => inner,
+                    Err(e) => Err(format!("plugin event panicked: {e}")),
+                };
+
+                match res {
+                    Ok(()) => $crate::abi_stable::std_types::RResult::ROk(()),
+                    Err(e) => $crate::abi_stable::std_types::RResult::RErr(e.into()),
+                }
+            }
+            .into_ffi()
+        }
     };
 }

@@ -1,6 +1,5 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
-use abi_stable::library::RootModule;
 use alterbot_ext::{
     abi::{FfiJson, PluginModuleRef},
     plugin::types::FfiCommandScope,
@@ -9,7 +8,10 @@ use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use twilight_http::Client as HttpClient;
 use twilight_model::{
-    application::{command::Command, interaction::application_command::CommandData},
+    application::{
+        command::Command,
+        interaction::{InteractionData, application_command::CommandData},
+    },
     gateway::{event::Event, payload::incoming::InteractionCreate},
     id::Id,
 };
@@ -26,10 +28,7 @@ pub struct NativeModule {
 }
 
 impl NativeModule {
-    pub fn load(path: &Path, http: &'static HttpClient) -> Result<Self> {
-        let module = PluginModuleRef::load_from_file(path)
-            .map_err(|e| anyhow!("failed to load native plugin {}: {e}", path.display()))?;
-
+    pub fn from_raw(module: PluginModuleRef, http: &'static HttpClient) -> Result<Self> {
         let name: &'static str = Box::leak((module.name())().into_string().into_boxed_str());
 
         let leaked_deps: Vec<&'static str> = (module.depends_on())()
@@ -108,8 +107,7 @@ async fn dispatch_command(
         .map(FfiJson::into_bytes)
         .map_err(|e| anyhow!("Failed to encode CommandData: {e}"))?;
 
-    interaction.data =
-        Some(twilight_model::application::interaction::InteractionData::ApplicationCommand(data));
+    interaction.data = Some(InteractionData::ApplicationCommand(data));
 
     let interaction_bytes = FfiJson::new(&*interaction)
         .map(FfiJson::into_bytes)
