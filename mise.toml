@@ -1,8 +1,2 @@
 [tools]
 rust = "latest"
-
-[tasks.bindings]
-run = '''
-mkdir -p bindings/rust/src
-wit-bindgen rust crates/alterbot/wit --out-dir bindings/rust/src --generate-all --pub-export-macro
-'''

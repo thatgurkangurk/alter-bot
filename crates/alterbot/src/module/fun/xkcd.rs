@@ -19,6 +19,12 @@ use crate::{
     module::{CommandScope, ModuleCommand},
 };
 
+pub fn xkcd_command() -> ModuleCommand {
+    ModuleCommand::new("xkcd", CommandScope::Global, command, |i, d| {
+        XkcdCommand::handle(i.0, *d)
+    })
+}
+
 #[derive(CreateCommand, CommandModel)]
 #[command(name = "xkcd", desc = "get xkcd comics")]
 pub enum XkcdCommand {
@@ -35,14 +41,6 @@ pub enum XkcdCommand {
 pub fn command() -> Command {
     XkcdCommand::create_command().into()
 }
-
-pub const XKCD_COMMAND: ModuleCommand = ModuleCommand {
-    name: "xkcd",
-    scope: CommandScope::Global,
-    builder: command,
-    run: |i, d| Box::pin(XkcdCommand::handle(i.0, *d)),
-    autocomplete: None,
-};
 
 impl XkcdCommand {
     pub async fn handle(interaction: Interaction, data: CommandData) -> anyhow::Result<()> {

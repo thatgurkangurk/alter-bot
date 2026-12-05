@@ -196,13 +196,12 @@ impl Module for PollModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![ModuleCommand {
-            name: "poll",
-            scope: CommandScope::Global,
-            builder: command,
-            run: |i, d| Box::pin(run(i, d)),
-            autocomplete: None,
-        }]
+        vec![ModuleCommand::new(
+            "poll",
+            CommandScope::Global,
+            command,
+            run,
+        )]
     }
 
     async fn handle_event(&self, event: &Event) -> Result<()> {

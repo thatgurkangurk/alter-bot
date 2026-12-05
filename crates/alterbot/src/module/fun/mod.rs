@@ -1,5 +1,5 @@
 use crate::{
-    module::{Module, ModuleCommand, fun::xkcd::XKCD_COMMAND},
+    module::{Module, ModuleCommand, fun::xkcd::xkcd_command},
     register_module,
 };
 use twilight_http::request::channel::reaction::RequestReactionType;
@@ -88,7 +88,7 @@ impl Module for FunModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![XKCD_COMMAND]
+        vec![xkcd_command()]
     }
 }
 

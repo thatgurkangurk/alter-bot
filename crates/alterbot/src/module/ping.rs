@@ -51,13 +51,12 @@ impl Module for PingModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![ModuleCommand {
-            name: "ping",
-            scope: CommandScope::Global,
-            builder: command,
-            run: |i, d| Box::pin(run(i, d)),
-            autocomplete: None,
-        }]
+        vec![ModuleCommand::new(
+            "ping",
+            CommandScope::Global,
+            command,
+            run,
+        )]
     }
 }
 

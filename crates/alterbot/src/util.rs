@@ -6,11 +6,6 @@ use twilight_model::{
 };
 
 #[must_use]
-pub fn sanitise_pings(message: &str) -> String {
-    message.replace('@', "@\u{200B}")
-}
-
-#[must_use]
 pub fn rgb_to_packed_u32(r: u8, g: u8, b: u8) -> u32 {
     ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
 }

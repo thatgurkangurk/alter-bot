@@ -115,13 +115,12 @@ impl Module for QuoteModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![ModuleCommand {
-            name: "quote",
-            scope: CommandScope::Global,
-            builder: command,
-            run: |i, d| Box::pin(run(i, d)),
-            autocomplete: None,
-        }]
+        vec![ModuleCommand::new(
+            "quote",
+            CommandScope::Global,
+            command,
+            run,
+        )]
     }
 }
 

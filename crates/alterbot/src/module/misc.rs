@@ -84,13 +84,12 @@ impl Module for MiscModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![ModuleCommand {
-            name: "info",
-            scope: CommandScope::Global,
-            builder: command,
-            run: |i, d| Box::pin(run(i, d)),
-            autocomplete: None,
-        }]
+        vec![ModuleCommand::new(
+            "info",
+            CommandScope::Global,
+            command,
+            run,
+        )]
     }
 }
 

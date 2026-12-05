@@ -1,5 +1,5 @@
 use crate::module::{CommandScope, Module};
-use crate::wasm::load_all_modules;
+use crate::plugin::load_all_modules;
 use anyhow::{Context, anyhow};
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, OnceLock};
@@ -22,13 +22,13 @@ pub struct ModuleManager {
 }
 
 impl ModuleManager {
-    pub async fn load_wasm() -> anyhow::Result<()> {
+    pub async fn load_plugins() -> anyhow::Result<()> {
         let http = crate::CTX.http.get().expect("CTX.http not initialized");
         let plugins_dir = std::path::Path::new(crate::consts::DATA_DIR).join("plugins");
-        let loaded = load_all_modules(plugins_dir, http).await?;
+        let loaded = load_all_modules(plugins_dir, http)?;
 
         if !loaded.is_empty() {
-            warn!("WASM support is experimental and breaking changes may happen");
+            warn!("plugin support is experimental and breaking changes may happen");
         }
 
         MODULES
@@ -129,7 +129,7 @@ impl ModuleManager {
             match interaction.kind {
                 InteractionType::ApplicationCommand => (cmd.run)(interaction, command_data).await?,
                 InteractionType::ApplicationCommandAutocomplete => {
-                    if let Some(auto_fn) = cmd.autocomplete {
+                    if let Some(auto_fn) = &cmd.autocomplete {
                         auto_fn(interaction, command_data).await?;
                     }
                 }
