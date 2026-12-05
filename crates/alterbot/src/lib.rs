@@ -5,6 +5,7 @@ mod emoji;
 mod entity;
 mod module;
 mod module_manager;
+mod plugin;
 mod util;
 mod wasm;
 mod web;
@@ -53,7 +54,7 @@ pub async fn start_bot(
         .context("failed to build reqwest client")?;
 
     context::init_early(app.id, http, config_manager, http_client);
-    ModuleManager::load_wasm().await?;
+    ModuleManager::load_plugins().await?;
 
     if sync_commands {
         tracing::info!("syncing application commands...");

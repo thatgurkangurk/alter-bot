@@ -1,0 +1,14 @@
+[package]
+name = "alterbot-ext"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+abi_stable.workspace = true
+async-ffi = "0.5"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+twilight-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
