@@ -6,6 +6,28 @@ pub trait PluginHostApi: Send + Sync + 'static {
     fn log(&self, level: host::LogLevel, msg: RStr<'_>);
 }
 
+pub trait Guest: Send + Sync + 'static {
+    fn name() -> String;
+
+    fn depends_on() -> Vec<String> {
+        Vec::new()
+    }
+
+    fn commands() -> Vec<crate::plugin::types::PluginCommand> {
+        Vec::new()
+    }
+
+    fn init() -> impl std::future::Future<Output = Result<(), String>> + Send {
+        async { Ok(()) }
+    }
+
+    fn handle_event(
+        _event: crate::plugin::types::BotEvent,
+    ) -> impl std::future::Future<Output = Result<(), String>> + Send {
+        async { Ok(()) }
+    }
+}
+
 pub mod host {
     use super::*;
 
