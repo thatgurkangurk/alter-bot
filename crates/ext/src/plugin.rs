@@ -38,6 +38,7 @@ pub mod types {
     #[derive(StableAbi, Clone, Debug)]
     pub enum BotEvent {
         MessageCreate(FfiBytes),
+        InteractionCreate(FfiBytes),
         Other(RString),
     }
 
@@ -89,7 +90,24 @@ pub mod types {
                 Self::MessageCreate(bytes) => {
                     Some(FfiJson::<MessageCreate>::from(bytes.clone()).decode())
                 }
-                Self::Other(_) => None,
+                _ => None,
+            }
+        }
+
+        pub fn from_interaction_create(
+            event: &InteractionCreate,
+        ) -> Result<Self, serde_json::Error> {
+            Ok(Self::InteractionCreate(FfiJson::new(event)?.into_bytes()))
+        }
+
+        pub fn decode_interaction_create(
+            &self,
+        ) -> Option<Result<InteractionCreate, serde_json::Error>> {
+            match self {
+                Self::InteractionCreate(bytes) => {
+                    Some(FfiJson::<InteractionCreate>::from(bytes.clone()).decode())
+                }
+                _ => None,
             }
         }
     }

@@ -1,7 +1,7 @@
 use crate::abi::{AbiFuture, FfiBytes, FfiJson};
 use abi_stable::{
     sabi_trait,
-    std_types::{RResult, RStr, RString},
+    std_types::{ROption, RResult, RStr, RString},
 };
 use twilight_model::{
     channel::{Channel, Message},
@@ -79,6 +79,13 @@ pub trait DiscordHostApi: Send + Sync + 'static {
         token: RStr<'_>,
         response: FfiBytes,
     ) -> AbiFuture<RResult<(), RString>>;
+
+    fn guilds_timeout_member(
+        &self,
+        guild_id: RStr<'_>,
+        user_id: RStr<'_>,
+        until_unix_secs: ROption<i64>,
+    ) -> AbiFuture<RResult<(), RString>>;
 }
 
 pub mod interactions {
@@ -148,5 +155,22 @@ pub mod users {
 
     pub async fn get_member(guild_id: &str, user_id: &str) -> Result<Member, String> {
         host_call_json!(Member, users_get_member(guild_id, user_id))
+    }
+}
+
+pub mod guilds {
+    use super::*;
+    use twilight_model::util::Timestamp;
+
+    pub async fn timeout_member(
+        guild_id: &str,
+        user_id: &str,
+        until: Option<Timestamp>,
+    ) -> Result<(), String> {
+        let until_secs = match until {
+            Some(ts) => ROption::RSome(ts.as_secs()),
+            None => ROption::RNone,
+        };
+        host_call!(guilds_timeout_member(guild_id, user_id, until_secs))
     }
 }

@@ -1,4 +1,5 @@
 mod channels;
+mod guilds;
 mod interactions;
 mod logging;
 mod messages;
@@ -9,7 +10,7 @@ use std::future::Future;
 
 use abi_stable::{
     sabi_trait::TD_Opaque,
-    std_types::{RArc, RResult, RStr, RString},
+    std_types::{RArc, ROption, RResult, RStr, RString},
 };
 use alterbot_ext::{
     abi::{AbiFuture, DiscordHandle, FfiBytes, HostContext, PluginHandle},
@@ -146,6 +147,20 @@ impl DiscordHostApi for TwilightHost {
             interaction_id.to_string(),
             token.to_string(),
             response,
+        ))
+    }
+
+    fn guilds_timeout_member(
+        &self,
+        guild_id: RStr<'_>,
+        user_id: RStr<'_>,
+        until_unix_secs: ROption<i64>,
+    ) -> AbiFuture<RResult<(), RString>> {
+        self.run(guilds::timeout_member(
+            self.http,
+            guild_id.to_string(),
+            user_id.to_string(),
+            until_unix_secs.into_option(),
         ))
     }
 }
