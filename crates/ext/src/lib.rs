@@ -102,7 +102,7 @@ macro_rules! export {
                 $crate::abi::FfiResult::ROk($crate::abi::erase_plugin_module(module))
             }
 
-            #[unsafe(export_name = "lib_header")]
+            #[unsafe(export_name = "_1as_0lib_1header_0root_bmodule_bloader")]
             pub static __ALTERBOT_LIB_HEADER: $crate::abi::FfiLibHeader =
                 $crate::abi::make_lib_header(__alterbot_construct);
 
