@@ -1,5 +1,5 @@
 use crate::{
-    module::{Module, ModuleCommand, fun::xkcd::xkcd_command},
+    module::{Module, ModuleCommand},
     register_module,
 };
 use twilight_http::request::channel::reaction::RequestReactionType;
@@ -8,8 +8,6 @@ use twilight_model::{
     gateway::event::Event,
     id::{Id, marker::EmojiMarker},
 };
-
-mod xkcd;
 
 pub struct FunModule;
 
@@ -88,7 +86,7 @@ impl Module for FunModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![xkcd_command()]
+        vec![]
     }
 }
 
