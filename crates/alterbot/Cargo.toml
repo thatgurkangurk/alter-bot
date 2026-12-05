@@ -51,5 +51,3 @@ axum = "0.8.9"
 tower-http = { version = "0.7.1", features = ["cors", "trace"] }
 humantime = "2.4.0"
 fastrand = "2.5.0"
-wasmtime = { version = "51.0.0", features = ["component-model", "async"] }
-wasmtime-wasi = "51.0.0"

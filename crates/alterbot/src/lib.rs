@@ -7,7 +7,6 @@ mod module;
 mod module_manager;
 mod plugin;
 mod util;
-mod wasm;
 mod web;
 
 use alterconfig::ConfigManager;
