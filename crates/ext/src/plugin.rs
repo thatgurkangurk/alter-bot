@@ -28,13 +28,55 @@ pub mod host {
 pub mod types {
     use crate::abi::{FfiBytes, FfiJson};
     use abi_stable::{StableAbi, std_types::RString};
-    use twilight_model::gateway::payload::incoming::MessageCreate;
+    use std::{future::Future, pin::Pin};
+    use twilight_model::{
+        application::{command::Command, interaction::application_command::CommandData},
+        gateway::payload::incoming::{InteractionCreate, MessageCreate},
+    };
 
     #[repr(C)]
     #[derive(StableAbi, Clone, Debug)]
     pub enum BotEvent {
         MessageCreate(FfiBytes),
         Other(RString),
+    }
+
+    #[repr(u8)]
+    #[derive(StableAbi, Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum FfiCommandScope {
+        Global,
+        Guild(u64),
+    }
+
+    #[repr(C)]
+    #[derive(StableAbi, Clone, Debug)]
+    pub struct FfiCommandDef {
+        pub name: RString,
+        pub scope: FfiCommandScope,
+        pub command: FfiBytes,
+        pub has_autocomplete: bool,
+    }
+
+    pub type CommandFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
+    pub struct PluginCommand {
+        pub name: &'static str,
+        pub scope: FfiCommandScope,
+        pub builder: fn() -> Command,
+        pub run: fn(InteractionCreate, CommandData) -> CommandFuture,
+        pub autocomplete: Option<fn(InteractionCreate, CommandData) -> CommandFuture>,
+    }
+
+    impl PluginCommand {
+        pub fn into_ffi(self) -> Result<FfiCommandDef, serde_json::Error> {
+            let cmd = (self.builder)();
+            Ok(FfiCommandDef {
+                name: self.name.into(),
+                scope: self.scope,
+                command: FfiJson::new(&cmd)?.into_bytes(),
+                has_autocomplete: self.autocomplete.is_some(),
+            })
+        }
     }
 
     impl BotEvent {

@@ -1,6 +1,9 @@
 use crate::{
     discord::DiscordHostApi_TO,
-    plugin::{PluginHostApi_TO, types::BotEvent},
+    plugin::{
+        PluginHostApi_TO,
+        types::{BotEvent, FfiCommandDef},
+    },
 };
 use abi_stable::{
     StableAbi,
@@ -125,8 +128,19 @@ pub struct PluginModule {
     pub name: extern "C" fn() -> RString,
     pub depends_on: extern "C" fn() -> RVec<RString>,
     pub init: extern "C" fn(host: HostContext) -> AbiFuture<RResult<(), RString>>,
-    #[sabi(last_prefix_field)]
     pub handle_event: extern "C" fn(event: BotEvent) -> AbiFuture<RResult<(), RString>>,
+    pub commands: extern "C" fn() -> RVec<FfiCommandDef>,
+    pub run_command: extern "C" fn(
+        name: RStr<'_>,
+        interaction: FfiBytes,
+        data: FfiBytes,
+    ) -> AbiFuture<RResult<(), RString>>,
+    #[sabi(last_prefix_field)]
+    pub autocomplete: extern "C" fn(
+        name: RStr<'_>,
+        interaction: FfiBytes,
+        data: FfiBytes,
+    ) -> AbiFuture<RResult<(), RString>>,
 }
 
 impl RootModule for PluginModuleRef {
@@ -150,7 +164,7 @@ pub use abi_stable::{
     library::{LibHeader as FfiLibHeader, RootModuleError as FfiRootModuleError},
     marker_type::ErasedPrefix as FfiErasedPrefix,
     prefix_type::{PrefixRef as FfiPrefixRef, PrefixTypeTrait},
-    std_types::{RResult as FfiResult, RString as FfiString, RVec as FfiVec},
+    std_types::{RResult as FfiResult, RStr as FfiStr, RString as FfiString, RVec as FfiVec},
 };
 pub use tokio::runtime::{Builder as TokioBuilder, Runtime as TokioRuntime};
 

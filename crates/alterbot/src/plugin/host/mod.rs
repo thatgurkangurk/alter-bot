@@ -1,4 +1,5 @@
 mod channels;
+mod interactions;
 mod logging;
 mod messages;
 mod users;
@@ -18,17 +19,27 @@ use alterbot_ext::{
 use logging::TracingPluginHost;
 use tokio::runtime::Handle as TokioHandle;
 use twilight_http::Client as HttpClient;
+use twilight_model::id::{Id, marker::ApplicationMarker};
 use util::into_rresult;
 
 #[derive(Clone)]
 pub struct TwilightHost {
     http: &'static HttpClient,
+    application_id: Id<ApplicationMarker>,
     rt: TokioHandle,
 }
 
 impl TwilightHost {
-    pub fn new(http: &'static HttpClient, rt: TokioHandle) -> Self {
-        Self { http, rt }
+    pub fn new(
+        http: &'static HttpClient,
+        application_id: Id<ApplicationMarker>,
+        rt: TokioHandle,
+    ) -> Self {
+        Self {
+            http,
+            application_id,
+            rt,
+        }
     }
 
     fn run<F, T>(&self, fut: F) -> AbiFuture<RResult<T, RString>>
@@ -122,11 +133,34 @@ impl DiscordHostApi for TwilightHost {
             user_id.to_string(),
         ))
     }
+
+    fn interactions_create_response(
+        &self,
+        interaction_id: RStr<'_>,
+        token: RStr<'_>,
+        response: FfiBytes,
+    ) -> AbiFuture<RResult<(), RString>> {
+        self.run(interactions::create_response(
+            self.http,
+            self.application_id,
+            interaction_id.to_string(),
+            token.to_string(),
+            response,
+        ))
+    }
 }
 
-pub fn make_host_context(http: &'static HttpClient, plugin_name: &str) -> HostContext {
+pub fn make_host_context(
+    http: &'static HttpClient,
+    application_id: Id<ApplicationMarker>,
+    plugin_name: &str,
+) -> HostContext {
     let discord: DiscordHandle = DiscordHostApi_TO::from_ptr(
-        RArc::new(TwilightHost::new(http, TokioHandle::current())),
+        RArc::new(TwilightHost::new(
+            http,
+            application_id,
+            TokioHandle::current(),
+        )),
         TD_Opaque,
     );
     let plugin: PluginHandle = PluginHostApi_TO::from_ptr(

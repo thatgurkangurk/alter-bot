@@ -148,13 +148,12 @@ impl Module for ServerSettingsModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![ModuleCommand {
-            name: "settings",
-            scope: CommandScope::Global,
-            builder: command,
-            run: |i, d| Box::pin(run(i, d)),
-            autocomplete: None,
-        }]
+        vec![ModuleCommand::new(
+            "settings",
+            CommandScope::Global,
+            command,
+            run,
+        )]
     }
 }
 

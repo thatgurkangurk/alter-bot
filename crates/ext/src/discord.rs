@@ -72,6 +72,35 @@ pub trait DiscordHostApi: Send + Sync + 'static {
         guild_id: RStr<'_>,
         user_id: RStr<'_>,
     ) -> AbiFuture<RResult<FfiBytes, RString>>;
+
+    fn interactions_create_response(
+        &self,
+        interaction_id: RStr<'_>,
+        token: RStr<'_>,
+        response: FfiBytes,
+    ) -> AbiFuture<RResult<(), RString>>;
+}
+
+pub mod interactions {
+    use super::*;
+    use twilight_model::{
+        gateway::payload::incoming::InteractionCreate, http::interaction::InteractionResponse,
+    };
+
+    pub async fn create_response(
+        interaction: &InteractionCreate,
+        response: &InteractionResponse,
+    ) -> Result<(), String> {
+        let payload = FfiJson::new(response)
+            .map(FfiJson::into_bytes)
+            .map_err(|e| format!("failed to encode InteractionResponse: {e}"))?;
+        let id = interaction.id.to_string();
+        host_call!(interactions_create_response(
+            id.as_str(),
+            interaction.token.as_str(),
+            payload
+        ))
+    }
 }
 
 pub mod messages {

@@ -129,7 +129,7 @@ impl ModuleManager {
             match interaction.kind {
                 InteractionType::ApplicationCommand => (cmd.run)(interaction, command_data).await?,
                 InteractionType::ApplicationCommandAutocomplete => {
-                    if let Some(auto_fn) = cmd.autocomplete {
+                    if let Some(auto_fn) = &cmd.autocomplete {
                         auto_fn(interaction, command_data).await?;
                     }
                 }

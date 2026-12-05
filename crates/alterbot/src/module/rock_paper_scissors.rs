@@ -244,13 +244,12 @@ impl Module for RpsModule {
     }
 
     fn commands(&self) -> Vec<ModuleCommand> {
-        vec![ModuleCommand {
-            name: "rock-paper-scissors",
-            scope: CommandScope::Global,
-            builder: command,
-            run: |i, d| Box::pin(run(i, d)),
-            autocomplete: None,
-        }]
+        vec![ModuleCommand::new(
+            "rock-paper-scissors",
+            CommandScope::Global,
+            command,
+            run,
+        )]
     }
 
     async fn handle_event(&self, event: &Event) -> Result<()> {
