@@ -36,6 +36,7 @@ impl AsRef<str> for DiscordToken {
 pub struct BotConfig {
     pub token: DiscordToken,
     pub dev_guild_id: Option<u64>,
+    pub owners: Option<Vec<u64>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

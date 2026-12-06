@@ -15,7 +15,7 @@ use reqwest::ClientBuilder;
 use tokio::signal;
 use twilight_http::Client as HttpClient;
 
-use crate::module_manager::{MANAGER, ModuleManager};
+use crate::module_manager::MANAGER;
 pub use context::CTX;
 
 pub async fn start_bot(
@@ -53,7 +53,7 @@ pub async fn start_bot(
         .context("failed to build reqwest client")?;
 
     context::init_early(app.id, http, config_manager, http_client);
-    ModuleManager::load_plugins().await?;
+    MANAGER.load_plugins().await?;
 
     if sync_commands {
         tracing::info!("syncing application commands...");
@@ -71,6 +71,19 @@ pub async fn start_bot(
 
     tracing::info!("initialising modules...");
     MANAGER.init().await?;
+
+    let rt = tokio::runtime::Handle::current();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            if line.trim().eq_ignore_ascii_case("r") {
+                tracing::info!("reloading plugins...");
+                match rt.block_on(MANAGER.reload()) {
+                    Ok(files) => tracing::info!(?files, count = files.len(), "plugins reloaded"),
+                    Err(err) => tracing::error!(error = %err, "failed to reload plugins"),
+                }
+            }
+        }
+    });
 
     signal::ctrl_c().await?;
     tracing::info!("shutting down...");

@@ -2,36 +2,68 @@ mod adapter;
 mod convert;
 mod host;
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use abi_stable::library::{RawLibrary, lib_header_from_raw_library};
 use alterbot_ext::abi::PluginModuleRef;
 use anyhow::{Context, Result, bail};
 use twilight_http::Client as HttpClient;
 
-use crate::module::{Module, ModuleEntry};
-use adapter::NativeModule;
+use adapter::LoadedLibrary;
+pub use adapter::NativeModule;
+pub use convert::to_bot_event;
 
-fn load_plugin(path: &Path) -> Result<PluginModuleRef> {
-    let lib = RawLibrary::load_at(path)
-        .with_context(|| format!("Failed to open dynamic library at {}", path.display()))?;
+static LOAD_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-    let header = unsafe { lib_header_from_raw_library(&lib) }
+fn load_plugin(path: &Path, staging_dir: &Path) -> Result<(PluginModuleRef, LoadedLibrary)> {
+    std::fs::create_dir_all(staging_dir)?;
+
+    let id = LOAD_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("plugin");
+    let temp_path: PathBuf =
+        staging_dir.join(format!("{stem}-{id}.{}", std::env::consts::DLL_EXTENSION));
+
+    std::fs::copy(path, &temp_path).with_context(|| {
+        format!(
+            "Failed to stage plugin {} to {}",
+            path.display(),
+            temp_path.display()
+        )
+    })?;
+
+    let raw = RawLibrary::load_at(&temp_path).with_context(|| {
+        let _ = std::fs::remove_file(&temp_path);
+        format!("Failed to open dynamic library at {}", temp_path.display())
+    })?;
+
+    let lib = LoadedLibrary {
+        raw: Some(raw),
+        temp_path,
+    };
+
+    let raw_ref = lib.raw.as_ref().unwrap();
+    let header = unsafe { lib_header_from_raw_library(raw_ref) }
         .with_context(|| format!("Failed to read ABI header from {}", path.display()))?;
 
     let module = header
         .init_root_module::<PluginModuleRef>()
         .with_context(|| format!("Failed to initialise plugin module from {}", path.display()))?;
 
-    std::mem::forget(lib);
-
-    Ok(module)
+    Ok((module, lib))
 }
 
-pub fn load_dir(
+pub fn load_dynamic_plugins(
     dir: impl AsRef<Path>,
     http: &'static HttpClient,
-) -> Result<Vec<&'static dyn Module>> {
+    builtin_names: &HashSet<&'static str>,
+) -> Result<Vec<NativeModule>> {
     let dir = dir.as_ref();
     let mut loaded = Vec::new();
     let mut seen = HashSet::new();
@@ -40,56 +72,46 @@ pub fn load_dir(
         return Ok(loaded);
     }
 
+    let staging_dir = dir.join(".staging");
+    let _ = std::fs::remove_dir_all(&staging_dir);
+
     let mut entries = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| {
-            p.extension()
-                .is_some_and(|ext| ext == std::env::consts::DLL_EXTENSION)
+            p.is_file()
+                && p.extension()
+                    .is_some_and(|ext| ext == std::env::consts::DLL_EXTENSION)
         })
         .collect::<Vec<_>>();
 
     entries.sort();
 
     for path in entries {
-        let raw = load_plugin(&path)?;
-        let module = NativeModule::from_raw(raw, http)?;
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_owned();
 
-        if !seen.insert(module.name()) {
+        let (raw, lib) = load_plugin(&path, &staging_dir)?;
+        let module = NativeModule::from_raw(raw, file_name, lib, http)?;
+        let name = module.plugin_name().to_owned();
+
+        if builtin_names.contains(name.as_str()) {
+            bail!("Dynamic plugin '{name}' conflicts with a built-in module");
+        }
+
+        if !seen.insert(name.clone()) {
             bail!(
-                "Duplicate native plugin '{}' found at {}",
-                module.name(),
+                "Duplicate dynamic plugin '{name}' found at {}",
                 path.display()
             );
         }
 
-        let static_ref: &'static dyn Module = Box::leak(Box::new(module));
-        tracing::info!(plugin = static_ref.name(), path = %path.display(), "Loaded native plugin");
-        loaded.push(static_ref);
+        tracing::info!(plugin = %name, path = %path.display(), "Loaded dynamic plugin");
+        loaded.push(module);
     }
 
     Ok(loaded)
-}
-
-pub fn load_all_modules(
-    plugins_dir: impl AsRef<Path>,
-    http: &'static HttpClient,
-) -> Result<Vec<&'static dyn Module>> {
-    let mut modules: Vec<&'static dyn Module> = inventory::iter::<ModuleEntry>()
-        .map(|entry| entry.module)
-        .collect();
-
-    let mut seen: HashSet<&'static str> = modules.iter().map(|m| m.name()).collect();
-
-    for module in load_dir(plugins_dir, http)? {
-        if !seen.insert(module.name()) {
-            bail!(
-                "Native plugin '{}' conflicts with a built-in module",
-                module.name()
-            );
-        }
-        modules.push(module);
-    }
-
-    Ok(modules)
 }

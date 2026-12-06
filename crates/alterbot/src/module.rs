@@ -4,6 +4,7 @@ pub mod gateway;
 pub mod guild;
 pub mod misc;
 pub mod ping;
+pub mod plugins;
 pub mod poll;
 pub mod quote;
 pub mod settings;
@@ -33,7 +34,7 @@ pub type CommandFn = Arc<
 
 #[derive(Clone)]
 pub struct ModuleCommand {
-    pub name: &'static str,
+    pub name: Arc<str>,
     pub scope: CommandScope,
     pub builder: Arc<dyn Fn() -> Command + Send + Sync>,
     pub run: CommandFn,
@@ -48,7 +49,7 @@ impl ModuleCommand {
         Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
     {
         Self {
-            name,
+            name: Arc::from(name),
             scope,
             builder: Arc::new(builder),
             run: Arc::new(move |i, d| Box::pin(run(i, d))),
