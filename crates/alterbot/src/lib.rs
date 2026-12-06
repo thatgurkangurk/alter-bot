@@ -18,6 +18,26 @@ use twilight_http::Client as HttpClient;
 use crate::module_manager::MANAGER;
 pub use context::CTX;
 
+async fn shutdown_signal() -> anyhow::Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+
+        let mut sigterm = signal(SignalKind::terminate())?;
+        tokio::select! {
+            res = signal::ctrl_c() => res?,
+            _ = sigterm.recv() => {}
+        }
+    }
+
+    #[cfg(not(unix))]
+    {
+        signal::ctrl_c().await?;
+    }
+
+    Ok(())
+}
+
 pub async fn start_bot(
     config_manager: ConfigManager,
     sync_commands: bool,
@@ -85,7 +105,7 @@ pub async fn start_bot(
         }
     });
 
-    signal::ctrl_c().await?;
+    shutdown_signal().await?;
     tracing::info!("shutting down...");
 
     anyhow::Ok(())
