@@ -1,7 +1,6 @@
 [workspace]
 members = [
     "crates/entry",
-    "crates/quoter",
     "crates/alterconfig",
     "crates/alterbot",
     "crates/ext"

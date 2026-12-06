@@ -26,7 +26,6 @@ url = "2.5.8"
 toml = "1.1.3"
 futures = "0.3.33"
 dashmap = "6.2.1"
-quoter = { path = "../quoter" }
 alterconfig = { path = "../alterconfig" }
 thiserror.workspace = true
 twilight-gateway = "0.18"
