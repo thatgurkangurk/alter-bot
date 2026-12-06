@@ -1,9 +1,13 @@
 use crate::abi::HOST;
-use abi_stable::{StableAbi, sabi_trait, std_types::RStr};
+use abi_stable::{
+    StableAbi, sabi_trait,
+    std_types::{RResult, RStr, RString},
+};
 
 #[sabi_trait]
 pub trait PluginHostApi: Send + Sync + 'static {
     fn log(&self, level: host::LogLevel, msg: RStr<'_>);
+    fn get_plugin_data_dir(&self) -> RResult<RString, RString>;
 }
 
 pub trait Guest: Send + Sync + 'static {

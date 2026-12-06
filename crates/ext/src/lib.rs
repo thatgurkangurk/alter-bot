@@ -2,6 +2,7 @@
 
 pub mod abi;
 pub mod discord;
+pub mod fs;
 pub mod plugin;
 pub mod util;
 

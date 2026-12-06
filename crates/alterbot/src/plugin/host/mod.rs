@@ -1,8 +1,8 @@
 mod channels;
 mod guilds;
 mod interactions;
-mod logging;
 mod messages;
+mod plugin_host;
 mod users;
 mod util;
 
@@ -17,7 +17,7 @@ use alterbot_ext::{
     discord::{DiscordHostApi, DiscordHostApi_TO},
     plugin::PluginHostApi_TO,
 };
-use logging::TracingPluginHost;
+use plugin_host::PluginHost;
 use tokio::runtime::Handle as TokioHandle;
 use twilight_http::Client as HttpClient;
 use twilight_model::id::{Id, marker::ApplicationMarker};
@@ -179,7 +179,7 @@ pub fn make_host_context(
         TD_Opaque,
     );
     let plugin: PluginHandle = PluginHostApi_TO::from_ptr(
-        RArc::new(TracingPluginHost {
+        RArc::new(PluginHost {
             plugin_name: plugin_name.to_string(),
         }),
         TD_Opaque,
