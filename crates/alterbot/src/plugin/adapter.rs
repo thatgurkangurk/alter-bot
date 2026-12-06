@@ -153,7 +153,9 @@ impl Module for NativeModule {
     }
 
     async fn handle_event(&self, event: &Event) -> Result<()> {
-        let bot_event = to_bot_event(event);
+        let Some(bot_event) = to_bot_event(event) else {
+            return Ok(());
+        };
 
         (self.module.handle_event())(bot_event)
             .await

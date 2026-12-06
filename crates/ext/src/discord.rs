@@ -1,95 +1,13 @@
-use crate::abi::{AbiFuture, FfiBytes, FfiJson};
-use abi_stable::{
-    sabi_trait,
-    std_types::{ROption, RResult, RStr, RString},
-};
+use crate::{abi::call_host_async, plugin::protocol::discord};
 use twilight_model::{
     channel::{Channel, Message},
     guild::Member,
     user::{CurrentUser, User},
 };
 
-macro_rules! host_call {
-    ($method:ident($($arg:expr),*)) => {
-        crate::abi::discord()
-            .$method($($arg.into()),*)
-            .await
-            .into_result()
-            .map(Into::into)
-            .map_err(Into::into)
-    };
-}
-
-macro_rules! host_call_json {
-    ($ty:ty, $method:ident($($arg:expr),*)) => {{
-        let raw = crate::abi::discord()
-            .$method($($arg.into()),*)
-            .await
-            .into_result()
-            .map_err(String::from)?;
-        FfiJson::<$ty>::from(raw)
-            .decode()
-            .map_err(|e| format!("failed to decode twilight model: {e}"))
-    }};
-}
-
-#[sabi_trait]
-pub trait DiscordHostApi: Send + Sync + 'static {
-    fn messages_send(
-        &self,
-        channel_id: RStr<'_>,
-        content: RStr<'_>,
-    ) -> AbiFuture<RResult<FfiBytes, RString>>;
-
-    fn messages_reply(
-        &self,
-        channel_id: RStr<'_>,
-        message_id: RStr<'_>,
-        content: RStr<'_>,
-    ) -> AbiFuture<RResult<FfiBytes, RString>>;
-
-    fn messages_delete(
-        &self,
-        channel_id: RStr<'_>,
-        message_id: RStr<'_>,
-    ) -> AbiFuture<RResult<(), RString>>;
-
-    fn messages_react(
-        &self,
-        channel_id: RStr<'_>,
-        message_id: RStr<'_>,
-        emoji: RStr<'_>,
-    ) -> AbiFuture<RResult<(), RString>>;
-
-    fn channels_get(&self, channel_id: RStr<'_>) -> AbiFuture<RResult<FfiBytes, RString>>;
-
-    fn users_get(&self, user_id: RStr<'_>) -> AbiFuture<RResult<FfiBytes, RString>>;
-
-    fn users_current(&self) -> AbiFuture<RResult<FfiBytes, RString>>;
-
-    fn users_get_member(
-        &self,
-        guild_id: RStr<'_>,
-        user_id: RStr<'_>,
-    ) -> AbiFuture<RResult<FfiBytes, RString>>;
-
-    fn interactions_create_response(
-        &self,
-        interaction_id: RStr<'_>,
-        token: RStr<'_>,
-        response: FfiBytes,
-    ) -> AbiFuture<RResult<(), RString>>;
-
-    fn guilds_timeout_member(
-        &self,
-        guild_id: RStr<'_>,
-        user_id: RStr<'_>,
-        until_unix_secs: ROption<i64>,
-    ) -> AbiFuture<RResult<(), RString>>;
-}
-
 pub mod interactions {
     use super::*;
+    use discord::interactions::CreateInteractionResponse;
     use twilight_model::{
         gateway::payload::incoming::InteractionCreate, http::interaction::InteractionResponse,
     };
@@ -98,23 +16,25 @@ pub mod interactions {
         interaction: &InteractionCreate,
         response: &InteractionResponse,
     ) -> Result<(), String> {
-        let payload = FfiJson::new(response)
-            .map(FfiJson::into_bytes)
-            .map_err(|e| format!("failed to encode InteractionResponse: {e}"))?;
-        let id = interaction.id.to_string();
-        host_call!(interactions_create_response(
-            id.as_str(),
-            interaction.token.as_str(),
-            payload
-        ))
+        call_host_async(CreateInteractionResponse {
+            interaction_id: interaction.id.to_string(),
+            token: interaction.token.clone(),
+            response: Box::new(response.clone()),
+        })
+        .await
     }
 }
 
 pub mod messages {
     use super::*;
+    use discord::messages::{DeleteMessage, ReactMessage, ReplyMessage, SendMessage};
 
     pub async fn send(channel_id: &str, content: &str) -> Result<Message, String> {
-        host_call_json!(Message, messages_send(channel_id, content))
+        call_host_async(SendMessage {
+            channel_id: channel_id.to_owned(),
+            content: content.to_owned(),
+        })
+        .await
     }
 
     pub async fn reply(
@@ -122,44 +42,71 @@ pub mod messages {
         message_id: &str,
         content: &str,
     ) -> Result<Message, String> {
-        host_call_json!(Message, messages_reply(channel_id, message_id, content))
+        call_host_async(ReplyMessage {
+            channel_id: channel_id.to_owned(),
+            message_id: message_id.to_owned(),
+            content: content.to_owned(),
+        })
+        .await
     }
 
     pub async fn delete(channel_id: &str, message_id: &str) -> Result<(), String> {
-        host_call!(messages_delete(channel_id, message_id))
+        call_host_async(DeleteMessage {
+            channel_id: channel_id.to_owned(),
+            message_id: message_id.to_owned(),
+        })
+        .await
     }
 
     pub async fn react(channel_id: &str, message_id: &str, emoji: &str) -> Result<(), String> {
-        host_call!(messages_react(channel_id, message_id, emoji))
+        call_host_async(ReactMessage {
+            channel_id: channel_id.to_owned(),
+            message_id: message_id.to_owned(),
+            emoji: emoji.to_owned(),
+        })
+        .await
     }
 }
 
 pub mod channels {
     use super::*;
+    use discord::channels::GetChannel;
 
     pub async fn get(channel_id: &str) -> Result<Channel, String> {
-        host_call_json!(Channel, channels_get(channel_id))
+        call_host_async(GetChannel {
+            channel_id: channel_id.to_owned(),
+        })
+        .await
     }
 }
 
 pub mod users {
     use super::*;
+    use discord::users::{GetCurrentUser, GetMember, GetUser};
 
     pub async fn get(user_id: &str) -> Result<User, String> {
-        host_call_json!(User, users_get(user_id))
+        call_host_async(GetUser {
+            user_id: user_id.to_owned(),
+        })
+        .await
     }
 
     pub async fn current() -> Result<CurrentUser, String> {
-        host_call_json!(CurrentUser, users_current())
+        call_host_async(GetCurrentUser).await
     }
 
     pub async fn get_member(guild_id: &str, user_id: &str) -> Result<Member, String> {
-        host_call_json!(Member, users_get_member(guild_id, user_id))
+        call_host_async(GetMember {
+            guild_id: guild_id.to_owned(),
+            user_id: user_id.to_owned(),
+        })
+        .await
     }
 }
 
 pub mod guilds {
     use super::*;
+    use discord::guilds::TimeoutMember;
     use twilight_model::util::Timestamp;
 
     pub async fn timeout_member(
@@ -167,10 +114,11 @@ pub mod guilds {
         user_id: &str,
         until: Option<Timestamp>,
     ) -> Result<(), String> {
-        let until_secs = match until {
-            Some(ts) => ROption::RSome(ts.as_secs()),
-            None => ROption::RNone,
-        };
-        host_call!(guilds_timeout_member(guild_id, user_id, until_secs))
+        call_host_async(TimeoutMember {
+            guild_id: guild_id.to_owned(),
+            user_id: user_id.to_owned(),
+            until_unix_secs: until.map(|ts| ts.as_secs()),
+        })
+        .await
     }
 }

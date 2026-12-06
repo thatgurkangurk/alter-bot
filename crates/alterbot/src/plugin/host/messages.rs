@@ -1,8 +1,35 @@
+use super::decode_bytes;
 use super::util::{encode_model, err_str, parse_id};
 use abi_stable::std_types::RString;
 use alterbot_ext::abi::FfiBytes;
+use alterbot_ext::plugin::protocol::discord::messages::{MessageRequest, MessageResponse};
 use twilight_http::{Client as HttpClient, request::channel::reaction::RequestReactionType};
 use twilight_model::id::marker::{ChannelMarker, MessageMarker};
+
+pub async fn handle(
+    http: &'static HttpClient,
+    req: MessageRequest,
+) -> Result<MessageResponse, RString> {
+    match req {
+        MessageRequest::Send(v) => {
+            let bytes = send(http, v.channel_id, v.content).await?;
+            Ok(MessageResponse::Message(Box::new(decode_bytes(bytes)?)))
+        }
+        MessageRequest::Reply(v) => {
+            let bytes = reply(http, v.channel_id, v.message_id, v.content).await?;
+            Ok(MessageResponse::Message(Box::new(decode_bytes(bytes)?)))
+        }
+        MessageRequest::Delete(v) => {
+            delete(http, v.channel_id, v.message_id).await?;
+            Ok(MessageResponse::Unit)
+        }
+        MessageRequest::React(v) => {
+            react(http, v.channel_id, v.message_id, v.emoji).await?;
+            Ok(MessageResponse::Unit)
+        }
+        MessageRequest::Unsupported => Err(RString::from("Unsupported message operation")),
+    }
+}
 
 pub(super) async fn send(
     http: &'static HttpClient,

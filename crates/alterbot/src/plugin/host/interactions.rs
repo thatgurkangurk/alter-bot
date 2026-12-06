@@ -7,6 +7,27 @@ use twilight_model::{
     id::{Id, marker::ApplicationMarker},
 };
 
+use alterbot_ext::plugin::protocol::discord::interactions::{
+    InteractionRequest, InteractionResponseData,
+};
+
+pub async fn handle(
+    http: &'static HttpClient,
+    application_id: Id<ApplicationMarker>,
+    req: InteractionRequest,
+) -> Result<InteractionResponseData, RString> {
+    match req {
+        InteractionRequest::CreateResponse(v) => {
+            let payload = FfiJson::new(&v.response)
+                .map(FfiJson::into_bytes)
+                .map_err(|e| RString::from(format!("Failed to encode response: {e}")))?;
+            create_response(http, application_id, v.interaction_id, v.token, payload).await?;
+            Ok(InteractionResponseData::Unit)
+        }
+        InteractionRequest::Unsupported => Err(RString::from("Unsupported interaction operation")),
+    }
+}
+
 pub(super) async fn create_response(
     http: &'static HttpClient,
     application_id: Id<ApplicationMarker>,

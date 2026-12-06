@@ -1,4 +1,5 @@
 mod channels;
+mod fs;
 mod guilds;
 mod interactions;
 mod messages;
@@ -10,14 +11,17 @@ use std::future::Future;
 
 use abi_stable::{
     sabi_trait::TD_Opaque,
-    std_types::{RArc, ROption, RResult, RStr, RString},
+    std_types::{RArc, RResult, RString},
 };
 use alterbot_ext::{
-    abi::{AbiFuture, DiscordHandle, FfiBytes, HostContext, PluginHandle},
-    discord::{DiscordHostApi, DiscordHostApi_TO},
-    plugin::PluginHostApi_TO,
+    abi::{AbiFuture, FfiBytes, FfiJson, HostContext, PluginHandle},
+    plugin::{
+        PluginHostApi_TO,
+        protocol::discord::{AsyncDiscordRequest, AsyncDiscordResponse},
+    },
 };
 use plugin_host::PluginHost;
+use serde::de::DeserializeOwned;
 use tokio::runtime::Handle as TokioHandle;
 use twilight_http::Client as HttpClient;
 use twilight_model::id::{Id, marker::ApplicationMarker};
@@ -43,7 +47,7 @@ impl TwilightHost {
         }
     }
 
-    fn run<F, T>(&self, fut: F) -> AbiFuture<RResult<T, RString>>
+    pub fn run<F, T>(&self, fut: F) -> AbiFuture<RResult<T, RString>>
     where
         F: Future<Output = Result<T, RString>> + Send + 'static,
         T: Send + 'static,
@@ -56,113 +60,38 @@ impl TwilightHost {
             }
         })
     }
+
+    pub async fn handle_discord(
+        &self,
+        req: AsyncDiscordRequest,
+    ) -> Result<AsyncDiscordResponse, RString> {
+        match req {
+            AsyncDiscordRequest::Messages(req) => Ok(AsyncDiscordResponse::Messages(
+                messages::handle(self.http, req).await?,
+            )),
+            AsyncDiscordRequest::Channels(req) => Ok(AsyncDiscordResponse::Channels(
+                channels::handle(self.http, req).await?,
+            )),
+            AsyncDiscordRequest::Users(req) => Ok(AsyncDiscordResponse::Users(
+                users::handle(self.http, req).await?,
+            )),
+            AsyncDiscordRequest::Interactions(req) => Ok(AsyncDiscordResponse::Interactions(
+                interactions::handle(self.http, self.application_id, req).await?,
+            )),
+            AsyncDiscordRequest::Guilds(req) => Ok(AsyncDiscordResponse::Guilds(
+                guilds::handle(self.http, req).await?,
+            )),
+            AsyncDiscordRequest::Unsupported => {
+                Err(RString::from("Unsupported Discord host operation"))
+            }
+        }
+    }
 }
 
-impl DiscordHostApi for TwilightHost {
-    fn messages_send(
-        &self,
-        channel_id: RStr<'_>,
-        content: RStr<'_>,
-    ) -> AbiFuture<RResult<FfiBytes, RString>> {
-        self.run(messages::send(
-            self.http,
-            channel_id.to_string(),
-            content.to_string(),
-        ))
-    }
-
-    fn messages_reply(
-        &self,
-        channel_id: RStr<'_>,
-        message_id: RStr<'_>,
-        content: RStr<'_>,
-    ) -> AbiFuture<RResult<FfiBytes, RString>> {
-        self.run(messages::reply(
-            self.http,
-            channel_id.to_string(),
-            message_id.to_string(),
-            content.to_string(),
-        ))
-    }
-
-    fn messages_delete(
-        &self,
-        channel_id: RStr<'_>,
-        message_id: RStr<'_>,
-    ) -> AbiFuture<RResult<(), RString>> {
-        self.run(messages::delete(
-            self.http,
-            channel_id.to_string(),
-            message_id.to_string(),
-        ))
-    }
-
-    fn messages_react(
-        &self,
-        channel_id: RStr<'_>,
-        message_id: RStr<'_>,
-        emoji: RStr<'_>,
-    ) -> AbiFuture<RResult<(), RString>> {
-        self.run(messages::react(
-            self.http,
-            channel_id.to_string(),
-            message_id.to_string(),
-            emoji.to_string(),
-        ))
-    }
-
-    fn channels_get(&self, channel_id: RStr<'_>) -> AbiFuture<RResult<FfiBytes, RString>> {
-        self.run(channels::get(self.http, channel_id.to_string()))
-    }
-
-    fn users_get(&self, user_id: RStr<'_>) -> AbiFuture<RResult<FfiBytes, RString>> {
-        self.run(users::get(self.http, user_id.to_string()))
-    }
-
-    fn users_current(&self) -> AbiFuture<RResult<FfiBytes, RString>> {
-        self.run(users::current(self.http))
-    }
-
-    fn users_get_member(
-        &self,
-        guild_id: RStr<'_>,
-        user_id: RStr<'_>,
-    ) -> AbiFuture<RResult<FfiBytes, RString>> {
-        self.run(users::get_member(
-            self.http,
-            guild_id.to_string(),
-            user_id.to_string(),
-        ))
-    }
-
-    fn interactions_create_response(
-        &self,
-        interaction_id: RStr<'_>,
-        token: RStr<'_>,
-        response: FfiBytes,
-    ) -> AbiFuture<RResult<(), RString>> {
-        self.run(interactions::create_response(
-            self.http,
-            self.application_id,
-            interaction_id.to_string(),
-            token.to_string(),
-            response,
-        ))
-    }
-
-    fn guilds_timeout_member(
-        &self,
-        guild_id: RStr<'_>,
-        user_id: RStr<'_>,
-        until_unix_secs: ROption<i64>,
-    ) -> AbiFuture<RResult<(), RString>> {
-        self.run(guilds::timeout_member(
-            self.http,
-            guild_id.to_string(),
-            user_id.to_string(),
-            until_unix_secs.into_option(),
-        ))
-    }
+pub(super) fn decode_bytes<T: DeserializeOwned>(bytes: FfiBytes) -> Result<T, RString> {
+    FfiJson::<T>::from(bytes)
+        .decode()
+        .map_err(|e| RString::from(format!("Failed to decode Twilight model: {e}")))
 }
 
 pub fn make_host_context(
@@ -170,19 +99,13 @@ pub fn make_host_context(
     application_id: Id<ApplicationMarker>,
     plugin_name: &str,
 ) -> HostContext {
-    let discord: DiscordHandle = DiscordHostApi_TO::from_ptr(
-        RArc::new(TwilightHost::new(
-            http,
-            application_id,
-            TokioHandle::current(),
-        )),
-        TD_Opaque,
-    );
+    let discord = TwilightHost::new(http, application_id, TokioHandle::current());
     let plugin: PluginHandle = PluginHostApi_TO::from_ptr(
         RArc::new(PluginHost {
             plugin_name: plugin_name.to_string(),
+            discord,
         }),
         TD_Opaque,
     );
-    HostContext { discord, plugin }
+    HostContext { plugin }
 }

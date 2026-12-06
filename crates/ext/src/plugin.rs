@@ -1,13 +1,16 @@
-use crate::abi::HOST;
+use crate::abi::{AbiFuture, FfiBytes, HOST};
 use abi_stable::{
     StableAbi, sabi_trait,
     std_types::{RResult, RStr, RString},
 };
 
+pub mod protocol;
+
 #[sabi_trait]
 pub trait PluginHostApi: Send + Sync + 'static {
     fn log(&self, level: host::LogLevel, msg: RStr<'_>);
-    fn get_plugin_data_dir(&self) -> RResult<RString, RString>;
+    fn call(&self, payload: FfiBytes) -> RResult<FfiBytes, RString>;
+    fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>;
 }
 
 pub trait Guest: Send + Sync + 'static {
@@ -26,7 +29,7 @@ pub trait Guest: Send + Sync + 'static {
     }
 
     fn handle_event(
-        _event: crate::plugin::types::BotEvent,
+        _event: crate::plugin::types::BotEventPayload,
     ) -> impl std::future::Future<Output = Result<(), String>> + Send {
         async { Ok(()) }
     }
@@ -54,18 +57,96 @@ pub mod host {
 pub mod types {
     use crate::abi::{FfiBytes, FfiJson};
     use abi_stable::{StableAbi, std_types::RString};
+    use serde::{Deserialize, Serialize, de::DeserializeOwned};
     use std::{future::Future, pin::Pin};
     use twilight_model::{
         application::{command::Command, interaction::application_command::CommandData},
-        gateway::payload::incoming::{InteractionCreate, MessageCreate},
+        gateway::{
+            event::Event,
+            payload::incoming::{
+                InteractionCreate, MemberAdd, MemberRemove, MessageCreate, MessageDelete,
+                MessageUpdate, ReactionAdd, ReactionRemove,
+            },
+        },
     };
 
-    #[repr(C)]
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[serde(tag = "event", content = "data")]
+    pub enum BotEventPayload {
+        MessageCreate(Box<MessageCreate>),
+        MessageUpdate(Box<MessageUpdate>),
+        MessageDelete(Box<MessageDelete>),
+        InteractionCreate(Box<InteractionCreate>),
+        ReactionAdd(Box<ReactionAdd>),
+        ReactionRemove(Box<ReactionRemove>),
+        MemberAdd(Box<MemberAdd>),
+        MemberRemove(Box<MemberRemove>),
+        Custom {
+            name: String,
+            payload: serde_json::Value,
+        },
+        #[serde(other)]
+        Unsupported,
+    }
+
+    impl BotEventPayload {
+        pub fn custom<T: Serialize>(
+            name: impl Into<String>,
+            data: &T,
+        ) -> Result<Self, serde_json::Error> {
+            Ok(Self::Custom {
+                name: name.into(),
+                payload: serde_json::to_value(data)?,
+            })
+        }
+
+        pub fn decode_custom<T: DeserializeOwned>(
+            &self,
+            expected_name: &str,
+        ) -> Option<Result<T, serde_json::Error>> {
+            match self {
+                Self::Custom { name, payload } if name == expected_name => {
+                    Some(serde_json::from_value(payload.clone()))
+                }
+                _ => None,
+            }
+        }
+    }
+
+    #[repr(transparent)]
     #[derive(StableAbi, Clone, Debug)]
-    pub enum BotEvent {
-        MessageCreate(FfiBytes),
-        InteractionCreate(FfiBytes),
-        Other(RString),
+    pub struct BotEvent(pub FfiBytes);
+
+    impl BotEvent {
+        pub fn new(payload: &BotEventPayload) -> Result<Self, serde_json::Error> {
+            Ok(Self(FfiJson::new(payload)?.into_bytes()))
+        }
+
+        pub fn decode(&self) -> Result<BotEventPayload, serde_json::Error> {
+            FfiJson::<BotEventPayload>::from(self.0.clone()).decode()
+        }
+
+        pub fn from_twilight(event: &Event) -> Result<Option<Self>, serde_json::Error> {
+            let payload = match event {
+                Event::MessageCreate(e) => BotEventPayload::MessageCreate(e.clone()),
+                Event::MessageUpdate(e) => BotEventPayload::MessageUpdate(e.clone()),
+                Event::MessageDelete(e) => BotEventPayload::MessageDelete(Box::new(e.clone())),
+                Event::InteractionCreate(e) => BotEventPayload::InteractionCreate(e.clone()),
+                Event::ReactionAdd(e) => BotEventPayload::ReactionAdd(e.clone()),
+                Event::ReactionRemove(e) => BotEventPayload::ReactionRemove(e.clone()),
+                Event::MemberAdd(e) => BotEventPayload::MemberAdd(e.clone()),
+                Event::MemberRemove(e) => BotEventPayload::MemberRemove(Box::new(e.clone())),
+                _ => return Ok(None),
+            };
+            Self::new(&payload).map(Some)
+        }
+
+        pub fn custom<T: Serialize>(
+            name: impl Into<String>,
+            data: &T,
+        ) -> Result<Self, serde_json::Error> {
+            Self::new(&BotEventPayload::custom(name, data)?)
+        }
     }
 
     #[repr(u8)]
@@ -103,38 +184,6 @@ pub mod types {
                 command: FfiJson::new(&cmd)?.into_bytes(),
                 has_autocomplete: self.autocomplete.is_some(),
             })
-        }
-    }
-
-    impl BotEvent {
-        pub fn from_message_create(event: &MessageCreate) -> Result<Self, serde_json::Error> {
-            Ok(Self::MessageCreate(FfiJson::new(event)?.into_bytes()))
-        }
-
-        pub fn decode_message_create(&self) -> Option<Result<MessageCreate, serde_json::Error>> {
-            match self {
-                Self::MessageCreate(bytes) => {
-                    Some(FfiJson::<MessageCreate>::from(bytes.clone()).decode())
-                }
-                _ => None,
-            }
-        }
-
-        pub fn from_interaction_create(
-            event: &InteractionCreate,
-        ) -> Result<Self, serde_json::Error> {
-            Ok(Self::InteractionCreate(FfiJson::new(event)?.into_bytes()))
-        }
-
-        pub fn decode_interaction_create(
-            &self,
-        ) -> Option<Result<InteractionCreate, serde_json::Error>> {
-            match self {
-                Self::InteractionCreate(bytes) => {
-                    Some(FfiJson::<InteractionCreate>::from(bytes.clone()).decode())
-                }
-                _ => None,
-            }
         }
     }
 }

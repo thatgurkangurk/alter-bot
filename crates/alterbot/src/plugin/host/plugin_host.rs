@@ -1,13 +1,18 @@
-// src/plugin/host.rs
-use std::path::{Path, PathBuf};
-
 use abi_stable::std_types::{RResult, RStr, RString};
-use alterbot_ext::plugin::{PluginHostApi, host::LogLevel};
+use alterbot_ext::{
+    abi::{AbiFuture, FfiBytes, FfiJson},
+    plugin::{
+        PluginHostApi,
+        host::LogLevel,
+        protocol::{AsyncHostRequest, AsyncHostResponse, HostRequest, HostResponse},
+    },
+};
 
-use crate::consts::DATA_DIR;
+use super::{TwilightHost, fs};
 
 pub struct PluginHost {
     pub plugin_name: String,
+    pub discord: TwilightHost,
 }
 
 impl PluginHostApi for PluginHost {
@@ -22,91 +27,48 @@ impl PluginHostApi for PluginHost {
         }
     }
 
-    fn get_plugin_data_dir(&self) -> RResult<RString, RString> {
-        match resolve_plugin_data_dir(&self.plugin_name) {
-            Ok(dir) => RResult::ROk(dir.to_string_lossy().into_owned().into()),
-            Err(e) => RResult::RErr(e.into()),
+    fn call(&self, payload: FfiBytes) -> RResult<FfiBytes, RString> {
+        let req = match FfiJson::<HostRequest>::from(payload).decode() {
+            Ok(req) => req,
+            Err(e) => return RResult::RErr(format!("Invalid host request: {e}").into()),
+        };
+
+        let resp = match req {
+            HostRequest::Fs(fs_req) => match fs::handle(&self.plugin_name, fs_req) {
+                Ok(res) => HostResponse::Fs(res),
+                Err(e) => return RResult::RErr(e.into()),
+            },
+            HostRequest::Unsupported => {
+                return RResult::RErr("Unsupported host operation".into());
+            }
+        };
+
+        match FfiJson::new(&resp) {
+            Ok(json) => RResult::ROk(json.into_bytes()),
+            Err(e) => RResult::RErr(format!("Failed to serialise host response: {e}").into()),
         }
     }
-}
 
-fn sanitise_plugin_dir_name(name: &str) -> Result<String, String> {
-    let sanitised: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
+    fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>> {
+        let discord = self.discord.clone();
+
+        self.discord.run(async move {
+            let req = FfiJson::<AsyncHostRequest>::from(payload)
+                .decode()
+                .map_err(|e| RString::from(format!("Invalid async host request: {e}")))?;
+
+            let resp = match req {
+                AsyncHostRequest::Discord(discord_req) => {
+                    AsyncHostResponse::Discord(discord.handle_discord(discord_req).await?)
+                }
+                AsyncHostRequest::Unsupported => {
+                    return Err(RString::from("Unsupported async host operation"));
+                }
+            };
+
+            FfiJson::new(&resp)
+                .map(FfiJson::into_bytes)
+                .map_err(|e| RString::from(format!("Failed to serialise async host response: {e}")))
         })
-        .collect();
-
-    if sanitised.trim_matches('_').is_empty() {
-        return Err(format!("Invalid plugin name for data directory: '{name}'"));
     }
-
-    let is_windows_reserved = matches!(
-        sanitised.to_ascii_uppercase().as_str(),
-        "CON"
-            | "PRN"
-            | "AUX"
-            | "NUL"
-            | "COM1"
-            | "COM2"
-            | "COM3"
-            | "COM4"
-            | "COM5"
-            | "COM6"
-            | "COM7"
-            | "COM8"
-            | "COM9"
-            | "LPT1"
-            | "LPT2"
-            | "LPT3"
-            | "LPT4"
-            | "LPT5"
-            | "LPT6"
-            | "LPT7"
-            | "LPT8"
-            | "LPT9"
-    );
-
-    if is_windows_reserved {
-        Ok(format!("_{sanitised}"))
-    } else {
-        Ok(sanitised)
-    }
-}
-
-fn resolve_plugin_data_dir(plugin_name: &str) -> Result<PathBuf, String> {
-    let safe_name = sanitise_plugin_dir_name(plugin_name)?;
-
-    let base_dir = Path::new(DATA_DIR).join("plugins");
-    std::fs::create_dir_all(&base_dir)
-        .map_err(|e| format!("Failed to create plugins base directory: {e}"))?;
-
-    let canonical_base = base_dir
-        .canonicalize()
-        .map_err(|e| format!("Failed to canonicalise plugins base directory: {e}"))?;
-
-    let target_dir = canonical_base.join(&safe_name);
-    if let Ok(meta) = std::fs::symlink_metadata(&target_dir)
-        && meta.file_type().is_symlink()
-    {
-        return Err("Refusing to use symlinked plugin data directory".to_string());
-    }
-
-    std::fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("Failed to create plugin data directory: {e}"))?;
-
-    let canonical_target = target_dir
-        .canonicalize()
-        .map_err(|e| format!("Failed to canonicalise plugin data directory: {e}"))?;
-
-    if !canonical_target.starts_with(&canonical_base) || canonical_target == canonical_base {
-        return Err("Plugin data directory escaped base directory".to_string());
-    }
-
-    Ok(canonical_target)
 }

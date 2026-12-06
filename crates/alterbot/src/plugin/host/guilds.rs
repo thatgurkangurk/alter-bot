@@ -6,6 +6,21 @@ use twilight_model::{
     util::Timestamp,
 };
 
+use alterbot_ext::plugin::protocol::discord::guilds::{GuildRequest, GuildResponse};
+
+pub async fn handle(
+    http: &'static HttpClient,
+    req: GuildRequest,
+) -> Result<GuildResponse, RString> {
+    match req {
+        GuildRequest::TimeoutMember(v) => {
+            timeout_member(http, v.guild_id, v.user_id, v.until_unix_secs).await?;
+            Ok(GuildResponse::Unit)
+        }
+        GuildRequest::Unsupported => Err(RString::from("Unsupported guild operation")),
+    }
+}
+
 pub(super) async fn timeout_member(
     http: &'static HttpClient,
     guild_id: String,

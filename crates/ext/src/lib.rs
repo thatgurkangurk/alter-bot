@@ -236,7 +236,15 @@ macro_rules! export {
             ) -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
                 $crate::abi::AbiFuture::new(async move {
                     let handle = $crate::__alterbot_rt().spawn(async move {
-                        <$plugin as $crate::Guest>::handle_event(event).await
+                        let payload = event
+                            .decode()
+                            .map_err(|e| format!("Failed to decode BotEvent: {e}"))?;
+
+                        if matches!(payload, $crate::plugin::types::BotEventPayload::Unsupported) {
+                            return Ok(());
+                        }
+
+                        <$plugin as $crate::Guest>::handle_event(payload).await
                     });
 
                     let res = match handle.await {
