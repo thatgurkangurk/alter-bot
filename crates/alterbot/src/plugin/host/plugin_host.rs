@@ -8,7 +8,7 @@ use alterbot_ext::{
     },
 };
 
-use super::{TwilightHost, fs};
+use super::{TwilightHost, config, fs};
 
 pub struct PluginHost {
     pub plugin_name: String,
@@ -38,6 +38,12 @@ impl PluginHostApi for PluginHost {
                 Ok(res) => HostResponse::Fs(res),
                 Err(e) => return RResult::RErr(e.into()),
             },
+            HostRequest::Config(config_req) => {
+                match config::handle(&self.plugin_name, config_req) {
+                    Ok(res) => HostResponse::Config(res),
+                    Err(e) => return RResult::RErr(e.into()),
+                }
+            }
             HostRequest::Unsupported => {
                 return RResult::RErr("Unsupported host operation".into());
             }

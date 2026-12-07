@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+alterconfig = { path = "../alterconfig" }
 abi_stable.workspace = true
 async-ffi = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }

@@ -36,6 +36,7 @@ impl SyncHostCall for GetPluginDataDir {
             HostResponse::Fs(FsResponse::Unsupported) | HostResponse::Unsupported => {
                 Err("Host does not support GetPluginDataDir".into())
             }
+            _ => Err("Unexpected host response for GetPluginDataDir".into()),
         }
     }
 }

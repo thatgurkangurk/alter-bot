@@ -1,4 +1,5 @@
 mod channels;
+mod config;
 mod fs;
 mod guilds;
 mod interactions;

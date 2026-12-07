@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use arc_swap::ArcSwap;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -11,9 +11,15 @@ mod util;
 
 use util::validate_token;
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(try_from = "String")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct DiscordToken(String);
+
+impl From<DiscordToken> for String {
+    fn from(token: DiscordToken) -> Self {
+        token.0
+    }
+}
 
 impl TryFrom<String> for DiscordToken {
     type Error = String;
@@ -32,31 +38,31 @@ impl AsRef<str> for DiscordToken {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BotConfig {
     pub token: DiscordToken,
     pub dev_guild_id: Option<u64>,
     pub owners: Option<Vec<u64>>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MiscConfig {
     pub self_reaction_roles: Option<Vec<u64>>,
     pub invert_self_reaction_roles: Option<bool>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebConfig {
     pub tokens: Vec<String>,
     pub port: Option<u16>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DatabaseConfig {
     pub uri: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub bot: BotConfig,
     pub db: DatabaseConfig,
@@ -65,7 +71,7 @@ pub struct Config {
     pub otlp: Option<TelemetryConfig>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TelemetryConfig {
     pub url: String,
 }

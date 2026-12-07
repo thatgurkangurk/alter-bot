@@ -1,6 +1,7 @@
 #![allow(non_local_definitions)]
 
 pub mod abi;
+pub mod config;
 pub mod discord;
 pub mod fs;
 pub mod plugin;
