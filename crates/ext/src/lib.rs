@@ -15,6 +15,42 @@ pub use twilight_interactions;
 pub use twilight_model;
 pub use twilight_util;
 
+pub mod prelude {
+    pub use crate::{
+        CommandModel, CommandOption, CreateCommand, CreateOption, Guest, export,
+        plugin::types::{BotEventPayload, FfiCommandScope, PluginCommand},
+        twilight_interactions::command::{
+            AutocompleteValue, CommandModel as _, CommandOption as _, CreateCommand as _,
+            CreateOption as _,
+        },
+        twilight_model::{
+            application::{
+                command::Command,
+                interaction::{
+                    InteractionData,
+                    application_command::{CommandData, CommandOptionValue},
+                },
+            },
+            channel::message::{
+                Embed, MessageFlags,
+                component::{ActionRow, Button, ButtonStyle, Component},
+            },
+            gateway::payload::incoming::InteractionCreate,
+            http::interaction::{
+                InteractionResponse, InteractionResponseData, InteractionResponseType,
+            },
+            id::{
+                Id,
+                marker::{ChannelMarker, GuildMarker, MessageMarker, RoleMarker, UserMarker},
+            },
+        },
+        twilight_util::builder::{
+            embed::{EmbedBuilder, EmbedFieldBuilder, EmbedFooterBuilder, ImageSource},
+            interaction_response::ChannelMessageBuilder,
+        },
+    };
+}
+
 use std::sync::OnceLock;
 
 use abi::{FfiBytes, FfiJson};
