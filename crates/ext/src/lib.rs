@@ -8,9 +8,12 @@ pub mod plugin;
 pub mod util;
 
 pub use abi_stable;
+pub use alterbot_macros::{CommandModel, CommandOption, CreateCommand, CreateOption};
 pub use async_ffi;
 pub use plugin::Guest;
+pub use twilight_interactions;
 pub use twilight_model;
+pub use twilight_util;
 
 use std::sync::OnceLock;
 

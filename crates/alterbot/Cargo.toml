@@ -31,9 +31,9 @@ thiserror.workspace = true
 twilight-gateway = "0.18"
 twilight-http = "0.18"
 twilight-model.workspace = true
-twilight-util = { version = "0.18", features = ["builder"] }
+twilight-util = { workspace = true, features = ["builder"] }
 twilight-cache-inmemory = "0.18"
-twilight-interactions = "0.18"
+twilight-interactions.workspace = true
 either = "1.19.0"
 arc-swap = "1.9.3"
 inventory = "0.3.25"

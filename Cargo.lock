@@ -147,12 +147,26 @@ name = "alterbot-ext"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
+ "alterbot-macros",
  "alterconfig",
  "async-ffi",
  "serde",
  "serde_json",
  "tokio",
+ "twilight-interactions",
  "twilight-model",
+ "twilight-util",
+]
+
+[[package]]
+name = "alterbot-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde_json",
+ "syn 2.0.119",
+ "twilight-interactions-derive",
 ]
 
 [[package]]

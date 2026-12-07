@@ -1,0 +1,16 @@
+[package]
+name = "alterbot-macros"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+twilight-interactions-derive = { workspace = true, default-features = false }
+
+[build-dependencies]
+serde_json = "1"
