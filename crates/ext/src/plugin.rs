@@ -70,7 +70,7 @@ pub mod types {
         },
     };
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Clone, Serialize)]
     #[serde(tag = "event", content = "data")]
     pub enum BotEventPayload {
         MessageCreate(Box<MessageCreate>),
@@ -85,8 +85,58 @@ pub mod types {
             name: String,
             payload: serde_json::Value,
         },
-        #[serde(other)]
+        Stdin(String),
         Unsupported,
+    }
+
+    impl<'de> Deserialize<'de> for BotEventPayload {
+        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            #[derive(Deserialize)]
+            #[serde(tag = "event", content = "data")]
+            enum KnownPayload {
+                MessageCreate(Box<MessageCreate>),
+                MessageUpdate(Box<MessageUpdate>),
+                MessageDelete(Box<MessageDelete>),
+                InteractionCreate(Box<InteractionCreate>),
+                ReactionAdd(Box<ReactionAdd>),
+                ReactionRemove(Box<ReactionRemove>),
+                MemberAdd(Box<MemberAdd>),
+                MemberRemove(Box<MemberRemove>),
+                Custom {
+                    name: String,
+                    payload: serde_json::Value,
+                },
+                Stdin(String),
+                Unsupported,
+            }
+
+            let raw = serde_json::Value::deserialize(deserializer)?;
+            match serde_json::from_value::<KnownPayload>(raw) {
+                Ok(known) => Ok(match known {
+                    KnownPayload::MessageCreate(v) => Self::MessageCreate(v),
+                    KnownPayload::MessageUpdate(v) => Self::MessageUpdate(v),
+                    KnownPayload::MessageDelete(v) => Self::MessageDelete(v),
+                    KnownPayload::InteractionCreate(v) => Self::InteractionCreate(v),
+                    KnownPayload::ReactionAdd(v) => Self::ReactionAdd(v),
+                    KnownPayload::ReactionRemove(v) => Self::ReactionRemove(v),
+                    KnownPayload::MemberAdd(v) => Self::MemberAdd(v),
+                    KnownPayload::MemberRemove(v) => Self::MemberRemove(v),
+                    KnownPayload::Custom { name, payload } => Self::Custom { name, payload },
+                    KnownPayload::Stdin(v) => Self::Stdin(v),
+                    KnownPayload::Unsupported => Self::Unsupported,
+                }),
+                Err(err) => {
+                    if err.to_string().contains("unknown variant") {
+                        Ok(Self::Unsupported)
+                    } else {
+                        Err(serde::de::Error::custom(err))
+                    }
+                }
+            }
+        }
     }
 
     impl BotEventPayload {

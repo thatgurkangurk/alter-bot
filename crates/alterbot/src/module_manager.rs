@@ -20,6 +20,7 @@ use crate::{
     module::{CommandScope, Module, ModuleCommand, ModuleEntry},
     plugin::{NativeModule, load_dynamic_plugins, to_bot_event},
 };
+use alterbot_ext::plugin::types::{BotEvent, BotEventPayload};
 
 pub static MANAGER: LazyLock<ModuleManager> = LazyLock::new(ModuleManager::new);
 
@@ -86,6 +87,30 @@ impl ModuleManager {
         self.reload_plugins_inner(false, false).await
     }
 
+    pub async fn dispatch_stdin(&self, line: String) {
+        match BotEvent::new(&BotEventPayload::Stdin(line)) {
+            Ok(bot_event) => self.dispatch_bot_event(bot_event).await,
+            Err(err) => warn!(error = %err, "failed to encode stdin event for plugins"),
+        }
+    }
+
+    async fn dispatch_bot_event(&self, bot_event: BotEvent) {
+        let plugins: Vec<Arc<NativeModule>> = self.dynamic.read().await.plugins.clone();
+        if plugins.is_empty() {
+            return;
+        }
+
+        for plugin in plugins {
+            if let Err(err) = plugin.handle_bot_event(bot_event.clone()).await {
+                warn!(
+                    plugin = %plugin.plugin_name(),
+                    error = %err,
+                    "plugin event handler failed"
+                );
+            }
+        }
+    }
+
     pub async fn init(&self) -> Result<()> {
         let sorted_builtins = sort_builtins_topologically(&self.builtins)?;
 
@@ -129,6 +154,7 @@ impl ModuleManager {
             .map(|p| p.file_name().to_owned())
             .collect())
     }
+
     async fn reload_plugins_inner(&self, run_init: bool, sync_commands: bool) -> Result<()> {
         let http = crate::CTX.http.get().expect("CTX.http not initialized");
         let builtin_names: HashSet<&'static str> = self.builtins.iter().map(|m| m.name()).collect();
@@ -298,23 +324,12 @@ impl ModuleManager {
     pub async fn handle_event(&self, event: &Event) {
         for module in &self.builtins {
             if let Err(err) = module.handle_event(event).await {
-                warn!(error = %err, "module event handler failed");
+                warn!(module = %module.name(), error = %err, "module event handler failed");
             }
         }
 
-        let plugins: Vec<Arc<NativeModule>> = self.dynamic.read().await.plugins.clone();
-        if plugins.is_empty() {
-            return;
-        }
-
-        let Some(bot_event) = to_bot_event(event) else {
-            return;
-        };
-
-        for plugin in plugins {
-            if let Err(err) = plugin.handle_bot_event(bot_event.clone()).await {
-                warn!(error = %err, "plugin event handler failed");
-            }
+        if let Some(bot_event) = to_bot_event(event) {
+            self.dispatch_bot_event(bot_event).await;
         }
     }
 }

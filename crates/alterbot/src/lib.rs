@@ -94,12 +94,20 @@ pub async fn start_bot(
     let rt = tokio::runtime::Handle::current();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
-            if line.trim().eq_ignore_ascii_case("r") {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+
+            if trimmed.eq_ignore_ascii_case("r") {
                 tracing::info!("reloading plugins...");
                 match rt.block_on(MANAGER.reload()) {
                     Ok(files) => tracing::info!(?files, count = files.len(), "plugins reloaded"),
                     Err(err) => tracing::error!(error = %err, "failed to reload plugins"),
                 }
+            } else {
+                let input = line.trim_end_matches(['\r', '\n']).to_string();
+                rt.block_on(MANAGER.dispatch_stdin(input));
             }
         }
     });
