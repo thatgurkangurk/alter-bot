@@ -23,6 +23,9 @@ RUN mkdir -p /app/data && chown alter:alter /app/data
 
 COPY ./deploy-out/${TARGETARCH}/entry /usr/local/bin/entry
 
+RUN printf '#!/bin/sh\nprintf "%%s\\n" "$*" > /proc/1/fd/0\n' > /usr/local/bin/bot && \
+    chmod +x /usr/local/bin/bot
+
 USER alter
 
 ENTRYPOINT ["/usr/local/bin/entry"]
