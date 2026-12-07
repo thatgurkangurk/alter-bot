@@ -1,4 +1,4 @@
-use crate::{cache::Cache, module::poll::PollManager};
+use crate::cache::Cache;
 use alterconfig::ConfigManager;
 use reqwest::Client as ReqwestClient;
 use sea_orm::DatabaseConnection;
@@ -15,7 +15,6 @@ pub struct Context {
     pub cache: OnceLock<Cache>,
     pub config_manager: OnceLock<ConfigManager>,
     pub database: OnceLock<DatabaseConnection>,
-    pub poll_manager: OnceLock<Arc<PollManager>>,
     pub http_client: OnceLock<ReqwestClient>,
 }
 
@@ -27,7 +26,6 @@ impl Context {
             cache: OnceLock::new(),
             config_manager: OnceLock::new(),
             database: OnceLock::new(),
-            poll_manager: OnceLock::new(),
             http_client: OnceLock::new(),
         }
     }
@@ -62,19 +60,6 @@ pub fn http_client() -> &'static ReqwestClient {
     CTX.http_client
         .get()
         .expect("reqwest http client not initialised")
-}
-
-pub fn poll_manager() -> &'static Arc<PollManager> {
-    CTX.poll_manager
-        .get()
-        .expect("poll manager not initialised")
-}
-
-pub fn set_poll_manager(pm: Arc<PollManager>) {
-    assert!(
-        CTX.poll_manager.set(pm).is_ok(),
-        "poll manager already initialised"
-    );
 }
 
 pub fn cache() -> &'static Cache {

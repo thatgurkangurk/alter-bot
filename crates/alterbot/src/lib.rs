@@ -1,7 +1,6 @@
 mod cache;
 pub mod consts;
 mod context;
-mod emoji;
 mod entity;
 mod module;
 mod module_manager;
