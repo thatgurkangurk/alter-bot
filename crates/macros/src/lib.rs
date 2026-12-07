@@ -9,25 +9,40 @@ fn rewrite_paths(stream: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
 
     while i < tokens.len() {
         if i + 2 < tokens.len()
-            && matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == ':' && p.spacing() == Spacing::Joint)
+            && matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == ':')
             && matches!(&tokens[i + 1], TokenTree::Punct(p) if p.as_char() == ':')
             && let TokenTree::Ident(ident) = &tokens[i + 2]
+            && (ident == "twilight_interactions" || ident == "twilight_model")
         {
-            let name = ident.to_string();
-            if name == "twilight_interactions" || name == "twilight_model" {
+            let span = ident.span();
+            out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
+            out.push(TokenTree::Punct(Punct::new(':', Spacing::Alone)));
+            out.push(TokenTree::Ident(Ident::new("alterbot", span)));
+            out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
+            out.push(TokenTree::Punct(Punct::new(':', Spacing::Alone)));
+            out.push(TokenTree::Ident(ident.clone()));
+            i += 3;
+            continue;
+        }
+
+        match &tokens[i] {
+            TokenTree::Ident(ident)
+                if ident == "twilight_interactions" || ident == "twilight_model" =>
+            {
                 let span = ident.span();
-                out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
-                out.push(TokenTree::Punct(Punct::new(':', Spacing::Alone)));
+                let ends_with_colons = out.len() >= 2
+                    && matches!(&out[out.len() - 1], TokenTree::Punct(p) if p.as_char() == ':')
+                    && matches!(&out[out.len() - 2], TokenTree::Punct(p) if p.as_char() == ':');
+
+                if !ends_with_colons {
+                    out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
+                    out.push(TokenTree::Punct(Punct::new(':', Spacing::Alone)));
+                }
                 out.push(TokenTree::Ident(Ident::new("alterbot", span)));
                 out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
                 out.push(TokenTree::Punct(Punct::new(':', Spacing::Alone)));
                 out.push(TokenTree::Ident(ident.clone()));
-                i += 3;
-                continue;
             }
-        }
-
-        match &tokens[i] {
             TokenTree::Group(g) => {
                 let mut new_group = Group::new(g.delimiter(), rewrite_paths(g.stream()));
                 new_group.set_span(g.span());
