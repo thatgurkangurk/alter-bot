@@ -1,12 +1,8 @@
-pub mod db;
 pub mod fun;
 pub mod gateway;
-pub mod guild;
 pub mod misc;
 pub mod ping;
 pub mod plugins;
-pub mod settings;
-pub mod welcome;
 
 use std::{pin::Pin, sync::Arc};
 

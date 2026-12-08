@@ -1,7 +1,6 @@
 use crate::cache::Cache;
 use alterconfig::ConfigManager;
 use reqwest::Client as ReqwestClient;
-use sea_orm::DatabaseConnection;
 use std::sync::OnceLock;
 use twilight_cache_inmemory::ResourceType;
 use twilight_http::{Client, client::InteractionClient};
@@ -14,7 +13,6 @@ pub struct Context {
     pub http: OnceLock<Client>,
     pub cache: OnceLock<Cache>,
     pub config_manager: OnceLock<ConfigManager>,
-    pub database: OnceLock<DatabaseConnection>,
     pub http_client: OnceLock<ReqwestClient>,
 }
 
@@ -25,7 +23,6 @@ impl Context {
             http: OnceLock::new(),
             cache: OnceLock::new(),
             config_manager: OnceLock::new(),
-            database: OnceLock::new(),
             http_client: OnceLock::new(),
         }
     }
@@ -46,14 +43,6 @@ pub fn config() -> alterconfig::Config {
 
 pub fn http() -> &'static Client {
     CTX.http.get().expect("http client not initialised")
-}
-
-pub fn db() -> &'static DatabaseConnection {
-    CTX.database.get().expect("database not initialised")
-}
-
-pub fn set_db(db: DatabaseConnection) {
-    assert!(CTX.database.set(db).is_ok(), "database already initialised");
 }
 
 #[allow(dead_code)]

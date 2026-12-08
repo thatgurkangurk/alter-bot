@@ -1,7 +1,6 @@
 mod cache;
 pub mod consts;
 mod context;
-mod entity;
 mod module;
 mod module_manager;
 mod plugin;

@@ -51,14 +51,8 @@ pub struct WebConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DatabaseConfig {
-    pub uri: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub bot: BotConfig,
-    pub db: DatabaseConfig,
     pub web: WebConfig,
     pub misc: Option<MiscConfig>,
     pub otlp: Option<TelemetryConfig>,

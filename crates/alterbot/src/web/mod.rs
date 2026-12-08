@@ -31,9 +31,6 @@ pub mod error {
         #[error("twilight deserialization error: {0}")]
         TwilightDeserialize(#[from] twilight_http::response::DeserializeBodyError),
 
-        #[error("database error: {0}")]
-        Database(#[from] sea_orm::DbErr),
-
         #[error("bad request: {0}")]
         BadRequest(String),
 
@@ -65,13 +62,6 @@ pub mod error {
                     (
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "failed to parse discord api response".to_string(),
-                    )
-                }
-                AppError::Database(err) => {
-                    tracing::error!("database error: {:?}", err);
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "database operation failed".to_string(),
                     )
                 }
                 AppError::Internal(err) => {
