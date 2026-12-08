@@ -4,7 +4,7 @@ pub mod plugins;
 
 use axum::Router;
 use tower_http::{
-    cors::{Any, CorsLayer},
+    cors::{AllowHeaders, Any, CorsLayer},
     trace::TraceLayer,
 };
 
@@ -12,7 +12,7 @@ pub fn create_router() -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_headers(AllowHeaders::mirror_request());
 
     Router::new()
         .nest("/health", health::router())
