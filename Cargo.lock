@@ -150,6 +150,7 @@ dependencies = [
  "alterbot-macros",
  "alterconfig",
  "async-ffi",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

@@ -66,6 +66,8 @@ use twilight_model::{
 pub fn __alterbot_rt() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
