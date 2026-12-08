@@ -29,7 +29,7 @@ dashmap = "6.2.1"
 alterconfig = { path = "../alterconfig" }
 thiserror.workspace = true
 twilight-gateway = "0.18"
-twilight-http = "0.18"
+twilight-http.workspace = true
 twilight-model.workspace = true
 twilight-util = { workspace = true, features = ["builder"] }
 twilight-cache-inmemory = "0.18"

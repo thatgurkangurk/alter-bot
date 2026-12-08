@@ -2,7 +2,7 @@ use crate::cache::Cache;
 use alterconfig::ConfigManager;
 use reqwest::Client as ReqwestClient;
 use sea_orm::DatabaseConnection;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use twilight_cache_inmemory::ResourceType;
 use twilight_http::{Client, client::InteractionClient};
 use twilight_model::id::{Id, marker::ApplicationMarker};
@@ -56,6 +56,7 @@ pub fn set_db(db: DatabaseConnection) {
     assert!(CTX.database.set(db).is_ok(), "database already initialised");
 }
 
+#[allow(dead_code)]
 pub fn http_client() -> &'static ReqwestClient {
     CTX.http_client
         .get()

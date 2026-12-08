@@ -153,6 +153,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "twilight-http",
  "twilight-interactions",
  "twilight-model",
  "twilight-util",

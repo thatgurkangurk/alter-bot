@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-alterconfig = { path = "../alterconfig" }
+alterconfig = { path = "../alterconfig", default-features = false }
 abi_stable.workspace = true
 async-ffi = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
@@ -16,3 +16,4 @@ serde.workspace = true
 serde_json.workspace = true
 alterbot-macros = { path = "../macros" }
 twilight-util = { workspace = true, features = ["builder"] }
+twilight-http.workspace = true

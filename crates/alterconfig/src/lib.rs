@@ -1,11 +1,4 @@
-use anyhow::{Context, Result};
-use arc_swap::ArcSwap;
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
-use std::thread;
-use tracing::{error, info, warn};
 
 mod util;
 
@@ -76,95 +69,111 @@ pub struct TelemetryConfig {
     pub url: String,
 }
 
-#[derive(Clone, Debug)]
-pub struct ConfigManager {
-    inner: Arc<ArcSwap<Config>>,
-    path: Option<PathBuf>,
-}
+#[cfg(feature = "manager")]
+mod manager {
+    use super::Config;
+    use anyhow::{Context, Result};
+    use arc_swap::ArcSwap;
+    use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use tracing::{error, info, warn};
 
-impl Config {
-    pub fn load(path: Option<&Path>) -> Result<Self> {
-        let file_source = path
-            .map_or_else(|| config::File::with_name("config"), config::File::from)
-            .required(false);
-
-        config::Config::builder()
-            .add_source(file_source)
-            .add_source(config::Environment::with_prefix("ALTER_BOT").separator("__"))
-            .build()
-            .context("failed to load the config")?
-            .try_deserialize()
-            .context("failed to deserialize the config")
-    }
-}
-
-impl ConfigManager {
-    pub fn new(path: Option<&Path>) -> Result<Self> {
-        let config = Config::load(path)?;
-
-        Ok(Self {
-            inner: Arc::new(ArcSwap::from_pointee(config)),
-            path: path.map(Path::to_path_buf),
-        })
+    #[derive(Clone, Debug)]
+    pub struct ConfigManager {
+        inner: Arc<ArcSwap<Config>>,
+        path: Option<PathBuf>,
     }
 
-    pub fn get_ref(&self) -> Arc<Config> {
-        self.inner.load_full()
+    impl Config {
+        pub fn load(path: Option<&Path>) -> Result<Self> {
+            let file_source = path
+                .map_or_else(|| config::File::with_name("config"), config::File::from)
+                .required(false);
+
+            config::Config::builder()
+                .add_source(file_source)
+                .add_source(config::Environment::with_prefix("ALTER_BOT").separator("__"))
+                .build()
+                .context("failed to load the config")?
+                .try_deserialize()
+                .context("failed to deserialize the config")
+        }
     }
 
-    pub fn get_sync(&self) -> Config {
-        (**self.inner.load()).clone()
-    }
+    impl ConfigManager {
+        pub fn new(path: Option<&Path>) -> Result<Self> {
+            let config = Config::load(path)?;
 
-    pub async fn get(&self) -> Config {
-        self.get_sync()
-    }
+            Ok(Self {
+                inner: Arc::new(ArcSwap::from_pointee(config)),
+                path: path.map(Path::to_path_buf),
+            })
+        }
 
-    pub fn reload_sync(&self) -> Result<()> {
-        let new_config = Config::load(self.path.as_deref())?;
-        self.inner.store(Arc::new(new_config));
-        Ok(())
-    }
-    pub async fn reload(&self) -> Result<()> {
-        self.reload_sync()
-    }
+        pub fn get_ref(&self) -> Arc<Config> {
+            self.inner.load_full()
+        }
 
-    pub fn watch(&self) -> anyhow::Result<()> {
-        let Some(path) = &self.path else {
-            warn!("no file path associated with the config manager. watcher skipped.");
-            return Ok(());
-        };
+        pub fn get_sync(&self) -> Config {
+            (**self.inner.load()).clone()
+        }
 
-        let (tx, rx) = mpsc::channel();
+        pub async fn get(&self) -> Config {
+            self.get_sync()
+        }
 
-        let mut watcher = RecommendedWatcher::new(
-            move |res: Result<Event, notify::Error>| {
-                if let Ok(event) = res {
-                    let _ = tx.send(event);
-                }
-            },
-            notify::Config::default(),
-        )?;
+        pub fn reload_sync(&self) -> Result<()> {
+            let new_config = Config::load(self.path.as_deref())?;
+            self.inner.store(Arc::new(new_config));
+            Ok(())
+        }
 
-        watcher.watch(path, RecursiveMode::NonRecursive)?;
+        pub async fn reload(&self) -> Result<()> {
+            self.reload_sync()
+        }
 
-        let manager = self.clone();
-        thread::spawn(move || {
-            let _watcher = watcher;
+        pub fn watch(&self) -> Result<()> {
+            let Some(path) = &self.path else {
+                warn!("no file path associated with the config manager. watcher skipped.");
+                return Ok(());
+            };
 
-            while let Ok(event) = rx.recv() {
-                if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
-                    info!("config file update detected. reloading...");
+            let (tx, rx) = mpsc::channel();
 
-                    if let Err(err) = manager.reload_sync() {
-                        error!("auto-reload failed: {:#}", err);
-                    } else {
-                        info!("config reloaded successfully.");
+            let mut watcher = RecommendedWatcher::new(
+                move |res: std::result::Result<Event, notify::Error>| {
+                    if let Ok(event) = res {
+                        let _ = tx.send(event);
+                    }
+                },
+                notify::Config::default(),
+            )?;
+
+            watcher.watch(path, RecursiveMode::NonRecursive)?;
+
+            let manager = self.clone();
+            thread::spawn(move || {
+                let _watcher = watcher;
+
+                while let Ok(event) = rx.recv() {
+                    if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
+                        info!("config file update detected. reloading...");
+
+                        if let Err(err) = manager.reload_sync() {
+                            error!("auto-reload failed: {:#}", err);
+                        } else {
+                            info!("config reloaded successfully.");
+                        }
                     }
                 }
-            }
-        });
+            });
 
-        Ok(())
+            Ok(())
+        }
     }
 }
+
+#[cfg(feature = "manager")]
+pub use manager::ConfigManager;
