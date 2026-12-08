@@ -24,6 +24,7 @@ twilight-interactions = "0.18"
 twilight-interactions-derive = "0.18"
 twilight-util = "0.18"
 twilight-http = "0.18"
+twilight-cache-inmemory = "0.18"
 
 [workspace.package]
 version = "0.1.0"

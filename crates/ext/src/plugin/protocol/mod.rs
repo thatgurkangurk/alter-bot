@@ -1,12 +1,13 @@
+pub mod cache;
 pub mod config;
 pub mod discord;
 pub mod fs;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::plugin::protocol::config::{ConfigRequest, ConfigResponse};
-
 use self::{
+    cache::{CacheRequest, CacheResponse},
+    config::{ConfigRequest, ConfigResponse},
     discord::{AsyncDiscordRequest, AsyncDiscordResponse},
     fs::{FsRequest, FsResponse},
 };
@@ -30,6 +31,7 @@ pub trait AsyncHostCall {
 pub enum HostRequest {
     Fs(FsRequest),
     Config(ConfigRequest),
+    Cache(CacheRequest),
     #[serde(other)]
     Unsupported,
 }
@@ -39,6 +41,7 @@ pub enum HostRequest {
 pub enum HostResponse {
     Fs(FsResponse),
     Config(ConfigResponse),
+    Cache(CacheResponse),
     #[serde(other)]
     Unsupported,
 }

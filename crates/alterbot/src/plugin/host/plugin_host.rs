@@ -1,6 +1,7 @@
 use abi_stable::std_types::{RResult, RStr, RString};
 use alterbot_ext::{
     abi::{AbiFuture, FfiBytes, FfiJson},
+    handle_cache_request,
     plugin::{
         PluginHostApi,
         host::LogLevel,
@@ -41,6 +42,12 @@ impl PluginHostApi for PluginHost {
             HostRequest::Config(config_req) => {
                 match config::handle(&self.plugin_name, config_req) {
                     Ok(res) => HostResponse::Config(res),
+                    Err(e) => return RResult::RErr(e.into()),
+                }
+            }
+            HostRequest::Cache(cache_req) => {
+                match handle_cache_request!(crate::context::cache(), cache_req) {
+                    Ok(res) => HostResponse::Cache(res),
                     Err(e) => return RResult::RErr(e.into()),
                 }
             }

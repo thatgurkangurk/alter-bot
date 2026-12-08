@@ -29,7 +29,7 @@ twilight-gateway = "0.18"
 twilight-http.workspace = true
 twilight-model.workspace = true
 twilight-util = { workspace = true, features = ["builder"] }
-twilight-cache-inmemory = "0.18"
+twilight-cache-inmemory = { workspace = true }
 twilight-interactions.workspace = true
 either = "1.19.0"
 arc-swap = "1.9.3"
