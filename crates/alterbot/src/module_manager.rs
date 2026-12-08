@@ -87,6 +87,16 @@ impl ModuleManager {
         self.reload_plugins_inner(false, false).await
     }
 
+    pub async fn plugin(&self, name: &str) -> Option<Arc<NativeModule>> {
+        self.dynamic
+            .read()
+            .await
+            .plugins
+            .iter()
+            .find(|p| p.plugin_name() == name)
+            .cloned()
+    }
+
     pub async fn dispatch_stdin(&self, line: String) {
         match BotEvent::new(&BotEventPayload::Stdin(line)) {
             Ok(bot_event) => self.dispatch_bot_event(bot_event).await,

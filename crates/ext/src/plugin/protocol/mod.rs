@@ -2,6 +2,7 @@ pub mod cache;
 pub mod config;
 pub mod discord;
 pub mod fs;
+pub mod http;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 

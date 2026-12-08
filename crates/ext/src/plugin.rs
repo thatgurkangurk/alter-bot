@@ -1,8 +1,9 @@
-use crate::abi::{AbiFuture, FfiBytes, HOST};
+use crate::abi::{AbiFuture, FfiBytes, FfiJson, HOST};
 use abi_stable::{
     StableAbi, sabi_trait,
     std_types::{RResult, RStr, RString},
 };
+use std::sync::OnceLock;
 
 pub mod protocol;
 
@@ -24,6 +25,10 @@ pub trait Guest: Send + Sync + 'static {
         Vec::new()
     }
 
+    fn router() -> Option<axum::Router> {
+        None
+    }
+
     fn init() -> impl std::future::Future<Output = Result<(), String>> + Send {
         async { Ok(()) }
     }
@@ -33,6 +38,23 @@ pub trait Guest: Send + Sync + 'static {
     ) -> impl std::future::Future<Output = Result<(), String>> + Send {
         async { Ok(()) }
     }
+}
+
+pub async fn handle_guest_http<G: Guest>(payload: FfiBytes) -> Result<FfiBytes, RString> {
+    static ROUTER: OnceLock<Option<axum::Router>> = OnceLock::new();
+
+    let Some(router) = ROUTER.get_or_init(G::router) else {
+        let resp = protocol::http::PluginHttpResponse {
+            status: 404,
+            headers: Vec::new(),
+            body: b"Not Found".to_vec(),
+        };
+        return FfiJson::new(&resp)
+            .map(FfiJson::into_bytes)
+            .map_err(|e| RString::from(e.to_string()));
+    };
+
+    protocol::http::dispatch_router(router.clone(), payload).await
 }
 
 pub mod host {

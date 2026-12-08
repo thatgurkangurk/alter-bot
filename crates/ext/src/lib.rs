@@ -10,6 +10,7 @@ pub mod util;
 pub use abi_stable;
 pub use alterbot_macros::{CommandModel, CommandOption, CreateCommand, CreateOption};
 pub use async_ffi;
+pub use axum;
 pub use plugin::Guest;
 pub use twilight_http;
 pub use twilight_interactions;
@@ -18,7 +19,7 @@ pub use twilight_util;
 
 pub mod prelude {
     pub use crate::{
-        CommandModel, CommandOption, CreateCommand, CreateOption, Guest, export,
+        CommandModel, CommandOption, CreateCommand, CreateOption, Guest, axum, export,
         plugin::types::{BotEventPayload, FfiCommandScope, PluginCommand},
         twilight_interactions::command::{
             AutocompleteValue, CommandModel as _, CommandOption as _, CreateCommand as _,
@@ -140,6 +141,7 @@ macro_rules! export {
                     commands: __alterbot_commands,
                     run_command: __alterbot_run_command,
                     autocomplete: __alterbot_autocomplete,
+                    handle_http: __alterbot_handle_http,
                 }
                 .leak_into_prefix();
 
@@ -298,6 +300,30 @@ macro_rules! export {
                     match res {
                         Ok(()) => $crate::abi::FfiResult::ROk(()),
                         Err(e) => $crate::abi::FfiResult::RErr(e.into()),
+                    }
+                })
+            }
+
+            extern "C" fn __alterbot_handle_http(
+                payload: $crate::abi::FfiBytes,
+            ) -> $crate::abi::AbiFuture<
+                $crate::abi::FfiResult<$crate::abi::FfiBytes, $crate::abi::FfiString>,
+            > {
+                $crate::abi::AbiFuture::new(async move {
+                    let handle = $crate::__alterbot_rt().spawn(async move {
+                        $crate::plugin::handle_guest_http::<$plugin>(payload).await
+                    });
+
+                    let res = match handle.await {
+                        Ok(inner) => inner,
+                        Err(e) => Err($crate::abi::FfiString::from(format!(
+                            "plugin http panicked: {e}"
+                        ))),
+                    };
+
+                    match res {
+                        Ok(bytes) => $crate::abi::FfiResult::ROk(bytes),
+                        Err(e) => $crate::abi::FfiResult::RErr(e),
                     }
                 })
             }

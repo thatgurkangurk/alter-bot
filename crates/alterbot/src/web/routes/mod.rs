@@ -1,5 +1,6 @@
 pub mod api;
 pub mod health;
+pub mod plugins;
 
 use axum::Router;
 use tower_http::{
@@ -16,6 +17,7 @@ pub fn create_router() -> Router {
     Router::new()
         .nest("/health", health::router())
         .nest("/api", api::router())
+        .nest("/plugins", plugins::router())
         .layer(TraceLayer::new_for_http())
         .layer(cors)
 }

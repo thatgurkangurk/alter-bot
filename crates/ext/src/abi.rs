@@ -161,12 +161,13 @@ pub struct PluginModule {
         interaction: FfiBytes,
         data: FfiBytes,
     ) -> AbiFuture<RResult<(), RString>>,
-    #[sabi(last_prefix_field)]
     pub autocomplete: extern "C" fn(
         name: RStr<'_>,
         interaction: FfiBytes,
         data: FfiBytes,
     ) -> AbiFuture<RResult<(), RString>>,
+    #[sabi(last_prefix_field)]
+    pub handle_http: extern "C" fn(payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>,
 }
 
 impl RootModule for PluginModuleRef {

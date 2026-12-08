@@ -35,5 +35,6 @@ either = "1.19.0"
 arc-swap = "1.9.3"
 inventory = "0.3.25"
 async-trait = "0.1.92"
-axum = "0.8.9"
-tower-http = { version = "0.7.1", features = ["cors", "trace"] }
+
+axum.workspace = true
+tower-http.workspace = true

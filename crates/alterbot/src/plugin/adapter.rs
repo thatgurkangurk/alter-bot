@@ -1,8 +1,9 @@
 use std::{path::PathBuf, sync::Arc};
 
 use abi_stable::library::RawLibrary;
+use abi_stable::std_types::RResult;
 use alterbot_ext::{
-    abi::{FfiJson, PluginModuleRef},
+    abi::{FfiBytes, FfiJson, PluginModuleRef},
     plugin::types::{BotEvent, FfiCommandScope},
 };
 use anyhow::{Context, Result, anyhow};
@@ -42,6 +43,13 @@ pub struct NativeModule {
 }
 
 impl NativeModule {
+    pub async fn handle_http(&self, payload: FfiBytes) -> Result<FfiBytes> {
+        match (self.module.handle_http())(payload).await {
+            RResult::ROk(bytes) => Ok(bytes),
+            RResult::RErr(err) => Err(anyhow!("{}", err)),
+        }
+    }
+
     pub(super) fn from_raw(
         module: PluginModuleRef,
         file_name: String,
