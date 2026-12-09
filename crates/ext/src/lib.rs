@@ -71,6 +71,7 @@ pub fn __alterbot_rt() -> &'static tokio::runtime::Runtime {
     RT.get_or_init(|| {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
+        #[allow(clippy::expect_used)]
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -79,6 +80,7 @@ pub fn __alterbot_rt() -> &'static tokio::runtime::Runtime {
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn __alterbot_select_command(
     commands: Vec<PluginCommand>,
     name: &str,
@@ -122,6 +124,7 @@ pub fn __alterbot_decode_command_args(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn __alterbot_str_from_rstr(s: RStr<'_>) -> String {
     s.to_string()
 }

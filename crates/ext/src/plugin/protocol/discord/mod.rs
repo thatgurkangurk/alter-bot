@@ -86,10 +86,10 @@ macro_rules! impl_discord_subcall {
                     AsyncHostResponse::Discord(AsyncDiscordResponse::$sub($resp_ty::$variant(
                         val,
                     ))) => Ok(*val),
-                    AsyncHostResponse::Discord(AsyncDiscordResponse::$sub(
-                        $resp_ty::Unsupported,
-                    ))
-                    | AsyncHostResponse::Discord(AsyncDiscordResponse::Unsupported)
+                    AsyncHostResponse::Discord(
+                        AsyncDiscordResponse::$sub($resp_ty::Unsupported)
+                        | AsyncDiscordResponse::Unsupported,
+                    )
                     | AsyncHostResponse::Unsupported => {
                         Err(concat!("Host does not support ", stringify!($call)).into())
                     }

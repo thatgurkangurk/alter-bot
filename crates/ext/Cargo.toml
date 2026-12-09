@@ -17,7 +17,6 @@ serde_json.workspace = true
 alterbot-macros = { path = "../macros" }
 twilight-util = { workspace = true, features = ["builder"] }
 twilight-http = { workspace = true }
-twilight-cache-inmemory = { workspace = true }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
 axum.workspace = true
 tower-http.workspace = true

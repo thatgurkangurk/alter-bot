@@ -19,7 +19,8 @@ pub enum GuildResponse {
 }
 
 impl GuildResponse {
-    pub fn is_unit(&self) -> bool {
+    #[must_use]
+    pub const fn is_unit(&self) -> bool {
         matches!(self, Self::Unit)
     }
 }

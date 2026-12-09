@@ -1,4 +1,5 @@
 pub mod sanitise {
+    #[must_use]
     pub fn sanitise_pings(input: &str) -> String {
         input
             .replace("@everyone", "@\u{200B}everyone")

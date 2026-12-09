@@ -1,13 +1,7 @@
-use crate::{abi::call_host_async, plugin::protocol::discord};
-use twilight_model::{
-    channel::{Channel, Message},
-    guild::Member,
-    user::{CurrentUser, User},
-};
-
 pub mod interactions {
-    use super::*;
-    use discord::interactions::CreateInteractionResponse;
+    use crate::{
+        abi::call_host_async, plugin::protocol::discord::interactions::CreateInteractionResponse,
+    };
     use twilight_model::{
         gateway::payload::incoming::InteractionCreate, http::interaction::InteractionResponse,
     };
@@ -26,8 +20,13 @@ pub mod interactions {
 }
 
 pub mod messages {
-    use super::*;
-    use discord::messages::{DeleteMessage, ReactMessage, ReplyMessage, SendMessage};
+    use crate::{
+        abi::call_host_async,
+        plugin::protocol::discord::messages::{
+            DeleteMessage, ReactMessage, ReplyMessage, SendMessage,
+        },
+    };
+    use twilight_model::channel::Message;
 
     pub async fn send(channel_id: &str, content: &str) -> Result<Message, String> {
         call_host_async(SendMessage {
@@ -69,8 +68,8 @@ pub mod messages {
 }
 
 pub mod channels {
-    use super::*;
-    use discord::channels::GetChannel;
+    use crate::{abi::call_host_async, plugin::protocol::discord::channels::GetChannel};
+    use twilight_model::channel::Channel;
 
     pub async fn get(channel_id: &str) -> Result<Channel, String> {
         call_host_async(GetChannel {
@@ -81,8 +80,14 @@ pub mod channels {
 }
 
 pub mod users {
-    use super::*;
-    use discord::users::{GetCurrentUser, GetMember, GetUser};
+    use crate::{
+        abi::call_host_async,
+        plugin::protocol::discord::users::{GetCurrentUser, GetMember, GetUser},
+    };
+    use twilight_model::{
+        guild::Member,
+        user::{CurrentUser, User},
+    };
 
     pub async fn get(user_id: &str) -> Result<User, String> {
         call_host_async(GetUser {
@@ -105,8 +110,7 @@ pub mod users {
 }
 
 pub mod guilds {
-    use super::*;
-    use discord::guilds::TimeoutMember;
+    use crate::{abi::call_host_async, plugin::protocol::discord::guilds::TimeoutMember};
     use twilight_model::util::Timestamp;
 
     pub async fn timeout_member(
@@ -117,7 +121,7 @@ pub mod guilds {
         call_host_async(TimeoutMember {
             guild_id: guild_id.to_owned(),
             user_id: user_id.to_owned(),
-            until_unix_secs: until.map(|ts| ts.as_secs()),
+            until_unix_secs: until.map(Timestamp::as_secs),
         })
         .await
     }

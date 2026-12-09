@@ -1,3 +1,5 @@
+#![allow(clippy::expl_impl_clone_on_copy, clippy::must_use_candidate)]
+
 use super::{
     host::HostContext,
     types::{AbiFuture, FfiBytes},
@@ -42,12 +44,20 @@ impl RootModule for PluginModuleRef {
     const VERSION_STRINGS: VersionStrings = abi_stable::package_version_strings!();
 }
 
+#[must_use]
 pub const fn erase_plugin_module(module: PluginModuleRef) -> PrefixRef<ErasedPrefix> {
-    unsafe { PrefixRef::<ErasedPrefix>::from_raw::<()>(module.0.to_raw_ptr().cast()) }
+    #[allow(unsafe_code)]
+    unsafe {
+        PrefixRef::<ErasedPrefix>::from_raw::<()>(module.0.to_raw_ptr().cast())
+    }
 }
 
+#[must_use]
 pub const fn make_lib_header(
     constructor: extern "C" fn() -> RResult<PrefixRef<ErasedPrefix>, RootModuleError>,
 ) -> LibHeader {
-    unsafe { LibHeader::from_constructor::<PluginModuleRef>(constructor, CheckTypeLayout::Yes) }
+    #[allow(unsafe_code)]
+    unsafe {
+        LibHeader::from_constructor::<PluginModuleRef>(constructor, CheckTypeLayout::Yes)
+    }
 }

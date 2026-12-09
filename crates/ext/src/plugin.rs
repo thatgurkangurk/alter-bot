@@ -1,30 +1,50 @@
-use crate::abi::{AbiFuture, FfiBytes, FfiJson, HOST};
-use abi_stable::{
-    StableAbi, sabi_trait,
-    std_types::{RResult, RStr, RString},
-};
+use crate::abi::{FfiBytes, FfiJson};
+use abi_stable::std_types::RString;
 use std::sync::OnceLock;
 
 pub mod protocol;
 
-#[sabi_trait]
-pub trait PluginHostApi: Send + Sync + 'static {
-    fn log(&self, level: host::LogLevel, msg: RStr<'_>);
-    fn call(&self, payload: FfiBytes) -> RResult<FfiBytes, RString>;
-    fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>;
+mod host_api {
+    #![allow(
+        unsafe_code,
+        clippy::must_use_candidate,
+        clippy::cast_ptr_alignment,
+        clippy::used_underscore_binding
+    )]
+
+    use super::host;
+    use crate::abi::{AbiFuture, FfiBytes};
+    use abi_stable::{
+        sabi_trait,
+        std_types::{RResult, RStr, RString},
+    };
+
+    #[sabi_trait]
+    pub trait PluginHostApi: Send + Sync + 'static {
+        fn log(&self, level: host::LogLevel, msg: RStr<'_>);
+        fn call(&self, payload: FfiBytes) -> RResult<FfiBytes, RString>;
+        fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>;
+    }
 }
 
+#[allow(clippy::wildcard_imports)]
+pub use host_api::*;
+
 pub trait Guest: Send + Sync + 'static {
+    #[must_use]
     fn name() -> String;
 
+    #[must_use]
     fn depends_on() -> Vec<String> {
         Vec::new()
     }
 
+    #[must_use]
     fn commands() -> Vec<crate::plugin::types::PluginCommand> {
         Vec::new()
     }
 
+    #[must_use]
     fn router() -> Option<axum::Router> {
         None
     }
@@ -58,10 +78,12 @@ pub async fn handle_guest_http<G: Guest>(payload: FfiBytes) -> Result<FfiBytes, 
 }
 
 pub mod host {
-    use super::*;
+    use crate::abi::HOST;
+    use abi_stable::StableAbi;
 
     #[repr(u8)]
     #[derive(StableAbi, Copy, Clone, Debug, PartialEq, Eq)]
+    #[allow(unsafe_code)]
     pub enum LogLevel {
         Trace,
         Debug,
@@ -176,6 +198,7 @@ pub mod types {
             })
         }
 
+        #[must_use]
         pub fn decode_custom<T: DeserializeOwned>(
             &self,
             expected_name: &str,
@@ -191,6 +214,7 @@ pub mod types {
 
     #[repr(transparent)]
     #[derive(StableAbi, Clone, Debug)]
+    #[allow(unsafe_code)]
     pub struct BotEvent(pub FfiBytes);
 
     impl BotEvent {
@@ -227,6 +251,7 @@ pub mod types {
 
     #[repr(u8)]
     #[derive(StableAbi, Clone, Copy, Debug, PartialEq, Eq)]
+    #[allow(unsafe_code)]
     pub enum FfiCommandScope {
         Global,
         Guild(u64),
@@ -234,6 +259,7 @@ pub mod types {
 
     #[repr(C)]
     #[derive(StableAbi, Clone, Debug)]
+    #[allow(unsafe_code)]
     pub struct FfiCommandDef {
         pub name: RString,
         pub scope: FfiCommandScope,

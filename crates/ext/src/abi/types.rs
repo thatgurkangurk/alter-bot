@@ -37,6 +37,7 @@ impl<T: DeserializeOwned> FfiJson<T> {
 }
 
 impl<T> FfiJson<T> {
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.inner.0
     }
@@ -48,6 +49,7 @@ impl<T> FfiJson<T> {
         }
     }
 
+    #[must_use]
     pub fn into_bytes(self) -> FfiBytes {
         self.inner
     }

@@ -128,7 +128,6 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
- "twilight-cache-inmemory",
  "twilight-http",
  "twilight-interactions",
  "twilight-model",

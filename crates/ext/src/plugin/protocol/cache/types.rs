@@ -72,6 +72,7 @@ pub struct CachedMessage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CachedEmoji {
     pub id: Id<EmojiMarker>,
     pub name: String,
@@ -108,6 +109,7 @@ pub struct CachedPresence {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CachedVoiceState {
     pub user_id: Id<UserMarker>,
     pub guild_id: Id<GuildMarker>,

@@ -1,4 +1,4 @@
-use super::types::{FfiBytes, FfiJson};
+use super::types::FfiJson;
 use crate::plugin::{
     PluginHostApi_TO,
     protocol::{AsyncHostCall, AsyncHostResponse, HostResponse, SyncHostCall},
@@ -20,10 +20,11 @@ pub struct HostContext {
 pub static HOST: OnceLock<HostContext> = OnceLock::new();
 
 pub fn plugin() -> &'static PluginHandle {
+    #[allow(clippy::expect_used)]
     &HOST.get().expect("alterbot plugin not initialized").plugin
 }
 
-pub(crate) fn call_host<C: SyncHostCall>(call: C) -> Result<C::Response, String> {
+pub fn call_host<C: SyncHostCall>(call: C) -> Result<C::Response, String> {
     let payload = FfiJson::new(&call.into_request())
         .map_err(|e| format!("Failed to serialize host request: {e}"))?
         .into_bytes();
@@ -40,7 +41,7 @@ pub(crate) fn call_host<C: SyncHostCall>(call: C) -> Result<C::Response, String>
     C::from_response(resp)
 }
 
-pub(crate) async fn call_host_async<C: AsyncHostCall>(call: C) -> Result<C::Response, String> {
+pub async fn call_host_async<C: AsyncHostCall>(call: C) -> Result<C::Response, String> {
     let payload = FfiJson::new(&call.into_request())
         .map_err(|e| format!("Failed to serialize async host request: {e}"))?
         .into_bytes();
