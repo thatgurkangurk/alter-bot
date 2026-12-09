@@ -20,7 +20,16 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
     steps:
       - uses: actions/checkout@v6
 
@@ -42,38 +51,67 @@ jobs:
         with:
           install: true
 
-      - name: Install dependencies (mold & ARM cross-compiler)
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y mold build-essential gcc-aarch64-linux-gnu
-          rustup target add aarch64-unknown-linux-gnu
+          sudo apt-get install -y mold clang build-essential
 
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: debian-multiarch
+          key: debian-${{ matrix.arch }}
 
-      - name: Build Release Binary (AMD64)
+      - name: Build Release Binary (${{ matrix.arch }})
         run: |
           cargo build --release -p entry
-          mkdir -p ./deploy-out/amd64
-          cp target/release/entry ./deploy-out/amd64/
+          mkdir -p ./deploy-out/${{ matrix.arch }}
+          cp target/release/${{ env.BIN_NAME }} ./deploy-out/${{ matrix.arch }}/
         env:
           RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
           DATA_DIR: "/app/data"
           APP_VERSION: ${{ steps.bin_version.outputs.VERSION }}
           IS_IN_CONTAINER: "1"
 
-      - name: Build Release Binary (ARM64)
+      - name: Upload Binary Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.arch }}
+          path: ./deploy-out/${{ matrix.arch }}/${{ env.BIN_NAME }}
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: commit
+        name: Commit Hash
+        uses: prompt/actions-commit-hash@v4
+
+      - id: bin_version
+        name: Determine Binary Version
         run: |
-          cargo build --release -p entry --target aarch64-unknown-linux-gnu
-          mkdir -p ./deploy-out/arm64
-          cp target/aarch64-unknown-linux-gnu/release/entry ./deploy-out/arm64/
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          DATA_DIR: "/app/data"
-          APP_VERSION: ${{ steps.bin_version.outputs.VERSION }}
-          IS_IN_CONTAINER: "1"
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "VERSION=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "VERSION=${{ steps.commit.outputs.short }}-unstable" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download AMD64 Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: binary-amd64
+          path: ./deploy-out/amd64
+
+      - name: Download ARM64 Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: binary-arm64
+          path: ./deploy-out/arm64
+
+      - name: Restore Executable Permissions
+        run: chmod +x ./deploy-out/amd64/${{ env.BIN_NAME }} ./deploy-out/arm64/${{ env.BIN_NAME }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
