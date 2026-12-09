@@ -5,6 +5,8 @@ pub mod config;
 pub mod discord;
 pub mod fs;
 pub mod plugin;
+#[doc(hidden)]
+pub mod tracing_bridge;
 pub mod util;
 
 pub use abi_stable;
@@ -186,6 +188,7 @@ macro_rules! export {
                 ctx: $crate::abi::HostContext,
             ) -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
                 let _ = $crate::abi::HOST.set(ctx);
+                $crate::tracing_bridge::install(env!("CARGO_CRATE_NAME"));
 
                 $crate::abi::AbiFuture::new(async move {
                     let handle = $crate::__alterbot_rt()

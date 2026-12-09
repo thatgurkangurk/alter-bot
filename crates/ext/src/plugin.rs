@@ -63,12 +63,16 @@ pub mod host {
     #[repr(u8)]
     #[derive(StableAbi, Copy, Clone, Debug, PartialEq, Eq)]
     pub enum LogLevel {
+        Trace,
         Debug,
         Info,
         Warn,
         Error,
     }
 
+    #[deprecated(
+        note = "use the `tracing` crate macros (`tracing::info!`, `tracing::debug!`, etc.) instead"
+    )]
     pub fn log(level: LogLevel, msg: &str) {
         if let Some(ctx) = HOST.get() {
             ctx.plugin.log(level, msg.into());

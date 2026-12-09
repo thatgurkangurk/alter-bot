@@ -21,10 +21,11 @@ impl PluginHostApi for PluginHost {
         let plugin = self.plugin_name.as_str();
         let message = msg.as_str();
         match level {
-            LogLevel::Debug => tracing::debug!(target: "alterbot::plugin", %plugin, "{message}"),
-            LogLevel::Info => tracing::info!(target: "alterbot::plugin", %plugin, "{message}"),
-            LogLevel::Warn => tracing::warn!(target: "alterbot::plugin", %plugin, "{message}"),
-            LogLevel::Error => tracing::error!(target: "alterbot::plugin", %plugin, "{message}"),
+            LogLevel::Trace => tracing::trace!(target: "alterbot::plugin", "[{plugin}] {message}"),
+            LogLevel::Debug => tracing::debug!(target: "alterbot::plugin", "[{plugin}] {message}"),
+            LogLevel::Info => tracing::info!(target: "alterbot::plugin", "[{plugin}] {message}"),
+            LogLevel::Warn => tracing::warn!(target: "alterbot::plugin", "[{plugin}] {message}"),
+            LogLevel::Error => tracing::error!(target: "alterbot::plugin", "[{plugin}] {message}"),
         }
     }
 

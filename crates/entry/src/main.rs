@@ -89,8 +89,10 @@ async fn main() -> anyhow::Result<()> {
     });
 
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new("warn,alterbot=debug,twilight_gateway::shard=off,twilight_http_ratelimiting::in_memory=info")
-    });
+            EnvFilter::new(
+                "warn,alterbot=debug,alterbot::plugin=trace,twilight_gateway::shard=off,twilight_http_ratelimiting::in_memory=info",
+            )
+        });
 
     let timer = fmt::time::ChronoLocal::new("%Y-%m-%d %H:%M:%S".to_string());
 
