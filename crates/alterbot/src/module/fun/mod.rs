@@ -13,6 +13,7 @@ pub struct FunModule;
 
 pub const NAME: &str = "fun";
 
+#[allow(clippy::unreadable_literal)]
 const BLOCKED_CUSTOM_EMOJI_IDS: &[Id<EmojiMarker>] =
     &[Id::new(1494754728582709338), Id::new(1500871782477856969)];
 const BLOCKED_UNICODE_EMOJIS: &[&str] = &["✅", "❌"];

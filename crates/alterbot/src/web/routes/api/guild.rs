@@ -43,7 +43,7 @@ pub async fn get_guilds_handler() -> AppResult<Json<GuildsResponse>> {
     }
 
     let refresh_lock = REFRESH_LOCK.get_or_init(|| Mutex::new(()));
-    let _guard = refresh_lock.lock().await;
+    let guard = refresh_lock.lock().await;
 
     if let Some(cached) = read_fresh_cache().await {
         return Ok(Json(cached));
@@ -56,6 +56,8 @@ pub async fn get_guilds_handler() -> AppResult<Json<GuildsResponse>> {
         data: fresh.clone(),
         fetched_at: Instant::now(),
     });
+    drop(write_guard);
+    drop(guard);
 
     Ok(Json(fresh))
 }

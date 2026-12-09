@@ -4,7 +4,7 @@ use alterbot_ext::plugin::protocol::fs::{FsRequest, FsResponse};
 
 use crate::consts::DATA_DIR;
 
-pub fn handle(plugin_name: &str, req: FsRequest) -> Result<FsResponse, String> {
+pub fn handle(plugin_name: &str, req: &FsRequest) -> Result<FsResponse, String> {
     match req {
         FsRequest::GetPluginDataDir => {
             let dir = resolve_plugin_data_dir(plugin_name)?;

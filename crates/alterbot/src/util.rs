@@ -6,7 +6,7 @@ use twilight_model::{
 };
 
 #[must_use]
-pub fn rgb_to_packed_u32(r: u8, g: u8, b: u8) -> u32 {
+pub const fn rgb_to_packed_u32(r: u8, g: u8, b: u8) -> u32 {
     ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
 }
 
@@ -28,14 +28,11 @@ pub async fn get_bot_user() -> anyhow::Result<CurrentUser> {
 #[must_use]
 /// returns a webp url
 pub fn get_avatar_url(image_hash: Option<ImageHash>, user_id: Id<UserMarker>) -> String {
-    match image_hash {
-        Some(hash) => format!(
-            "https://cdn.discordapp.com/avatars/{}/{}.webp",
-            user_id, hash
-        ),
-        None => {
+    image_hash.map_or_else(
+        || {
             let default_index = (user_id.get() >> 22) % 5;
             format!("https://cdn.discordapp.com/embed/avatars/{default_index}.webp")
-        }
-    }
+        },
+        |hash| format!("https://cdn.discordapp.com/avatars/{user_id}/{hash}.webp"),
+    )
 }

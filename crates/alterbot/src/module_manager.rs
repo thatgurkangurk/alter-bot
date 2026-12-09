@@ -166,6 +166,7 @@ impl ModuleManager {
     }
 
     async fn reload_plugins_inner(&self, run_init: bool, sync_commands: bool) -> Result<()> {
+        #[allow(clippy::expect_used)]
         let http = crate::CTX.http.get().expect("CTX.http not initialized");
         let builtin_names: HashSet<&'static str> = self.builtins.iter().map(|m| m.name()).collect();
 
@@ -208,14 +209,14 @@ impl ModuleManager {
 
         let count = loaded.len();
 
+        let new_globals = build_sorted_commands(&global_commands);
+        let new_guilds = build_sorted_guild_commands(&guild_commands);
+
         let (commands_changed, removed_guilds) = {
             let mut guard = self.dynamic.write().await;
 
             let old_globals = build_sorted_commands(&guard.global_commands);
-            let new_globals = build_sorted_commands(&global_commands);
-
             let old_guilds = build_sorted_guild_commands(&guard.guild_commands);
-            let new_guilds = build_sorted_guild_commands(&guild_commands);
 
             let changed = old_globals != new_globals || old_guilds != new_guilds;
             let removed: Vec<Id<GuildMarker>> = guard
@@ -230,6 +231,7 @@ impl ModuleManager {
                 global_commands,
                 guild_commands,
             };
+            drop(guard);
 
             (changed, removed)
         };
@@ -257,29 +259,43 @@ impl ModuleManager {
         cleared_guilds: &[Id<GuildMarker>],
     ) -> Result<()> {
         let interaction = crate::CTX.interaction();
-        let dyn_guard = self.dynamic.read().await;
 
-        let mut globals: Vec<_> = self
-            .builtin_global_commands
-            .values()
-            .map(|c| (c.builder)())
-            .collect();
-        globals.extend(dyn_guard.global_commands.values().map(|c| (c.builder)()));
+        let (globals, guild_batches) = {
+            let dyn_guard = self.dynamic.read().await;
+
+            let mut globals: Vec<_> = self
+                .builtin_global_commands
+                .values()
+                .map(|c| (c.builder)())
+                .collect();
+            globals.extend(dyn_guard.global_commands.values().map(|c| (c.builder)()));
+
+            let mut all_guild_ids: HashSet<Id<GuildMarker>> =
+                self.builtin_guild_commands.keys().copied().collect();
+            all_guild_ids.extend(dyn_guard.guild_commands.keys().copied());
+            all_guild_ids.extend(cleared_guilds.iter().copied());
+
+            let guild_batches: Vec<_> = all_guild_ids
+                .into_iter()
+                .map(|guild_id| {
+                    let mut guild_cmds = Vec::new();
+                    if let Some(cmds) = self.builtin_guild_commands.get(&guild_id) {
+                        guild_cmds.extend(cmds.values().map(|c| (c.builder)()));
+                    }
+                    if let Some(cmds) = dyn_guard.guild_commands.get(&guild_id) {
+                        guild_cmds.extend(cmds.values().map(|c| (c.builder)()));
+                    }
+                    (guild_id, guild_cmds)
+                })
+                .collect();
+
+            drop(dyn_guard);
+            (globals, guild_batches)
+        };
+
         interaction.set_global_commands(&globals).await?;
 
-        let mut all_guild_ids: HashSet<Id<GuildMarker>> =
-            self.builtin_guild_commands.keys().copied().collect();
-        all_guild_ids.extend(dyn_guard.guild_commands.keys().copied());
-        all_guild_ids.extend(cleared_guilds.iter().copied());
-
-        for guild_id in all_guild_ids {
-            let mut guild_cmds = Vec::new();
-            if let Some(cmds) = self.builtin_guild_commands.get(&guild_id) {
-                guild_cmds.extend(cmds.values().map(|c| (c.builder)()));
-            }
-            if let Some(cmds) = dyn_guard.guild_commands.get(&guild_id) {
-                guild_cmds.extend(cmds.values().map(|c| (c.builder)()));
-            }
+        for (guild_id, guild_cmds) in guild_batches {
             interaction
                 .set_guild_commands(guild_id, &guild_cmds)
                 .await?;
@@ -289,31 +305,32 @@ impl ModuleManager {
     }
 
     pub async fn handle_interaction(&self, mut interaction: Box<InteractionCreate>) -> Result<()> {
-        let command_data = match interaction.data.take() {
-            Some(InteractionData::ApplicationCommand(data)) => data,
-            _ => return Ok(()),
+        let Some(InteractionData::ApplicationCommand(command_data)) = interaction.data.take()
+        else {
+            return Ok(());
         };
 
         let name = command_data.name.as_str();
 
-        let handler = interaction
+        let builtin_handler = interaction
             .guild_id
             .and_then(|g_id| self.builtin_guild_commands.get(&g_id))
             .and_then(|g_map| g_map.get(name))
             .or_else(|| self.builtin_global_commands.get(name))
             .cloned();
 
-        let handler = match handler {
-            Some(cmd) => Some(cmd),
-            None => {
-                let dyn_guard = self.dynamic.read().await;
-                interaction
-                    .guild_id
-                    .and_then(|g_id| dyn_guard.guild_commands.get(&g_id))
-                    .and_then(|g_map| g_map.get(name))
-                    .or_else(|| dyn_guard.global_commands.get(name))
-                    .cloned()
-            }
+        let handler = if let Some(cmd) = builtin_handler {
+            Some(cmd)
+        } else {
+            let dyn_guard = self.dynamic.read().await;
+            let cmd = interaction
+                .guild_id
+                .and_then(|g_id| dyn_guard.guild_commands.get(&g_id))
+                .and_then(|g_map| g_map.get(name))
+                .or_else(|| dyn_guard.global_commands.get(name))
+                .cloned();
+            drop(dyn_guard);
+            cmd
         };
 
         if let Some(cmd) = handler {
@@ -361,126 +378,120 @@ fn build_sorted_guild_commands(
     entries
 }
 
+fn topological_sort<T, Dep, FName, FDeps>(
+    items: impl IntoIterator<Item = T>,
+    kind: &str,
+    external_deps: Option<&HashSet<&str>>,
+    name_fn: FName,
+    deps_fn: FDeps,
+) -> Result<Vec<T>>
+where
+    Dep: AsRef<str> + 'static,
+    FName: Fn(&T) -> &str,
+    FDeps: for<'a> Fn(&'a T) -> &'a [Dep],
+{
+    struct SortState<'a, T, FDeps> {
+        kind: &'a str,
+        map: &'a HashMap<String, T>,
+        external_deps: Option<&'a HashSet<&'a str>>,
+        deps_fn: FDeps,
+        visited: HashSet<&'a str>,
+        visiting: HashSet<&'a str>,
+        order: Vec<String>,
+    }
+
+    impl<'a, T, Dep, FDeps> SortState<'a, T, FDeps>
+    where
+        Dep: AsRef<str> + 'static,
+        FDeps: for<'b> Fn(&'b T) -> &'b [Dep],
+    {
+        fn visit(&mut self, name: &'a str) -> Result<()> {
+            if self.external_deps.is_some_and(|ext| ext.contains(name))
+                || self.visited.contains(name)
+            {
+                return Ok(());
+            }
+
+            if self.visiting.contains(name) {
+                return Err(anyhow!(
+                    "circular {} dependency detected involving: '{name}'",
+                    self.kind
+                ));
+            }
+
+            let (key, item) = self
+                .map
+                .get_key_value(name)
+                .ok_or_else(|| anyhow!("missing {} dependency: '{name}'", self.kind))?;
+
+            self.visiting.insert(key.as_str());
+
+            for dep in (self.deps_fn)(item) {
+                self.visit(dep.as_ref())?;
+            }
+
+            self.visiting.remove(key.as_str());
+            self.visited.insert(key.as_str());
+            self.order.push(key.clone());
+
+            Ok(())
+        }
+    }
+
+    let iter = items.into_iter();
+    let (lower, _) = iter.size_hint();
+    let mut map = HashMap::with_capacity(lower);
+
+    for item in iter {
+        let name = name_fn(&item).to_owned();
+        if map.insert(name.clone(), item).is_some() {
+            return Err(anyhow!("duplicate {kind} name found: '{name}'"));
+        }
+    }
+
+    let len = map.len();
+    let mut state = SortState {
+        kind,
+        map: &map,
+        external_deps,
+        deps_fn,
+        visited: HashSet::with_capacity(len),
+        visiting: HashSet::new(),
+        order: Vec::with_capacity(len),
+    };
+
+    for name in map.keys() {
+        state.visit(name)?;
+    }
+
+    Ok(state
+        .order
+        .into_iter()
+        .filter_map(|name| map.remove(&name))
+        .collect())
+}
+
 fn sort_builtins_topologically(
     modules: &[&'static dyn Module],
 ) -> Result<Vec<&'static dyn Module>> {
-    let mut map: HashMap<&'static str, &'static dyn Module> = HashMap::new();
-    for &module in modules {
-        if map.insert(module.name(), module).is_some() {
-            return Err(anyhow!("duplicate module name found: '{}'", module.name()));
-        }
-    }
-
-    let mut sorted = Vec::with_capacity(modules.len());
-    let mut visited = HashSet::new();
-    let mut visiting = HashSet::new();
-
-    fn visit<'a>(
-        name: &'a str,
-        map: &HashMap<&'static str, &'a dyn Module>,
-        visited: &mut HashSet<&'a str>,
-        visiting: &mut HashSet<&'a str>,
-        sorted: &mut Vec<&'a dyn Module>,
-    ) -> Result<()> {
-        if visiting.contains(name) {
-            return Err(anyhow!(
-                "circular module dependency detected involving: '{name}'"
-            ));
-        }
-
-        if !visited.contains(name) {
-            visiting.insert(name);
-
-            let module = map
-                .get(name)
-                .ok_or_else(|| anyhow!("missing module dependency: '{name}'"))?;
-
-            for &dep in module.depends_on() {
-                visit(dep, map, visited, visiting, sorted)?;
-            }
-
-            visiting.remove(name);
-            visited.insert(name);
-            sorted.push(*module);
-        }
-
-        Ok(())
-    }
-
-    for &name in map.keys() {
-        if !visited.contains(name) {
-            visit(name, &map, &mut visited, &mut visiting, &mut sorted)?;
-        }
-    }
-
-    Ok(sorted)
+    topological_sort(
+        modules.iter().copied(),
+        "module",
+        None,
+        |m| m.name(),
+        |m| m.depends_on(),
+    )
 }
 
 fn sort_dynamic_plugins(
     plugins: Vec<NativeModule>,
     builtin_names: &HashSet<&'static str>,
 ) -> Result<Vec<NativeModule>> {
-    let mut map: HashMap<String, NativeModule> = HashMap::with_capacity(plugins.len());
-    for plugin in plugins {
-        let name = plugin.plugin_name().to_owned();
-        if map.insert(name.clone(), plugin).is_some() {
-            return Err(anyhow!("duplicate plugin name found: '{name}'"));
-        }
-    }
-
-    let mut order = Vec::with_capacity(map.len());
-    let mut visited = HashSet::new();
-    let mut visiting = HashSet::new();
-
-    fn visit(
-        name: &str,
-        map: &HashMap<String, NativeModule>,
-        builtin_names: &HashSet<&'static str>,
-        visited: &mut HashSet<String>,
-        visiting: &mut HashSet<String>,
-        order: &mut Vec<String>,
-    ) -> Result<()> {
-        if builtin_names.contains(name) || visited.contains(name) {
-            return Ok(());
-        }
-
-        if visiting.contains(name) {
-            return Err(anyhow!(
-                "circular plugin dependency detected involving: '{name}'"
-            ));
-        }
-
-        let plugin = map
-            .get(name)
-            .ok_or_else(|| anyhow!("missing plugin dependency: '{name}'"))?;
-
-        visiting.insert(name.to_owned());
-
-        for dep in plugin.depends_on() {
-            visit(dep, map, builtin_names, visited, visiting, order)?;
-        }
-
-        visiting.remove(name);
-        visited.insert(name.to_owned());
-        order.push(name.to_owned());
-
-        Ok(())
-    }
-
-    let names: Vec<String> = map.keys().cloned().collect();
-    for name in &names {
-        visit(
-            name,
-            &map,
-            builtin_names,
-            &mut visited,
-            &mut visiting,
-            &mut order,
-        )?;
-    }
-
-    Ok(order
-        .into_iter()
-        .filter_map(|name| map.remove(&name))
-        .collect())
+    topological_sort(
+        plugins,
+        "plugin",
+        Some(builtin_names),
+        NativeModule::plugin_name,
+        NativeModule::depends_on,
+    )
 }

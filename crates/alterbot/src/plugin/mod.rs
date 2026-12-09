@@ -19,6 +19,17 @@ pub use convert::to_bot_event;
 
 static LOAD_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+#[allow(clippy::undocumented_unsafe_blocks, unsafe_code)]
+fn load_root_module(raw: &RawLibrary, path: &Path) -> Result<PluginModuleRef> {
+    // raw was just loaded so its safe to read the header here
+    let header = unsafe { lib_header_from_raw_library(raw) }
+        .with_context(|| format!("Failed to read ABI header from {}", path.display()))?;
+
+    header
+        .init_root_module::<PluginModuleRef>()
+        .with_context(|| format!("Failed to initialise plugin module from {}", path.display()))
+}
+
 fn load_plugin(path: &Path, staging_dir: &Path) -> Result<(PluginModuleRef, LoadedLibrary)> {
     std::fs::create_dir_all(staging_dir)?;
 
@@ -43,18 +54,19 @@ fn load_plugin(path: &Path, staging_dir: &Path) -> Result<(PluginModuleRef, Load
         format!("Failed to open dynamic library at {}", temp_path.display())
     })?;
 
+    let module = match load_root_module(&raw, path) {
+        Ok(module) => module,
+        Err(err) => {
+            drop(raw);
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(err);
+        }
+    };
+
     let lib = LoadedLibrary {
         raw: Some(raw),
         temp_path,
     };
-
-    let raw_ref = lib.raw.as_ref().unwrap();
-    let header = unsafe { lib_header_from_raw_library(raw_ref) }
-        .with_context(|| format!("Failed to read ABI header from {}", path.display()))?;
-
-    let module = header
-        .init_root_module::<PluginModuleRef>()
-        .with_context(|| format!("Failed to initialise plugin module from {}", path.display()))?;
 
     Ok((module, lib))
 }

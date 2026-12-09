@@ -26,10 +26,9 @@ async fn dispatch_root(
     headers: HeaderMap,
     body: Bytes,
 ) -> AppResult<Response> {
-    let forward_uri = match uri.query() {
-        Some(q) => format!("/?{q}"),
-        None => "/".to_owned(),
-    };
+    let forward_uri = uri
+        .query()
+        .map_or_else(|| "/".to_owned(), |q| format!("/?{q}"));
     forward(&plugin_name, method, forward_uri, headers, body).await
 }
 
@@ -40,10 +39,9 @@ async fn dispatch_subpath(
     headers: HeaderMap,
     body: Bytes,
 ) -> AppResult<Response> {
-    let forward_uri = match uri.query() {
-        Some(q) => format!("/{rest}?{q}"),
-        None => format!("/{rest}"),
-    };
+    let forward_uri = uri
+        .query()
+        .map_or_else(|| format!("/{rest}"), |q| format!("/{rest}?{q}"));
     forward(&plugin_name, method, forward_uri, headers, body).await
 }
 

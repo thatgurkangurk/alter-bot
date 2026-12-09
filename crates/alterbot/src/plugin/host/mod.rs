@@ -36,7 +36,7 @@ pub struct TwilightHost {
 }
 
 impl TwilightHost {
-    pub fn new(
+    pub const fn new(
         http: &'static HttpClient,
         application_id: Id<ApplicationMarker>,
         rt: TokioHandle,

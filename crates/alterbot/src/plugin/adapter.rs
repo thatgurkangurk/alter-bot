@@ -46,7 +46,7 @@ impl NativeModule {
     pub async fn handle_http(&self, payload: FfiBytes) -> Result<FfiBytes> {
         match (self.module.handle_http())(payload).await {
             RResult::ROk(bytes) => Ok(bytes),
-            RResult::RErr(err) => Err(anyhow!("{}", err)),
+            RResult::RErr(err) => Err(anyhow!("{err}")),
         }
     }
 
@@ -83,13 +83,21 @@ impl NativeModule {
                 let cmd_name = Arc::clone(&cmd_name);
                 let lib = Arc::clone(&lib);
                 Arc::new(move |interaction, data| {
-                    let _keep_alive = Arc::clone(&lib);
+                    let keep_alive = Arc::clone(&lib);
                     let plugin_name = Arc::clone(&plugin_name);
                     let cmd_name = Arc::clone(&cmd_name);
                     Box::pin(async move {
-                        let _ = &_keep_alive;
-                        dispatch_command(module, &plugin_name, &cmd_name, interaction, data, false)
-                            .await
+                        let res = dispatch_command(
+                            module,
+                            &plugin_name,
+                            &cmd_name,
+                            interaction,
+                            data,
+                            false,
+                        )
+                        .await;
+                        drop(keep_alive);
+                        res
                     })
                 })
             };
@@ -99,13 +107,21 @@ impl NativeModule {
                 let cmd_name = Arc::clone(&cmd_name);
                 let lib = Arc::clone(&lib);
                 let f: CommandFn = Arc::new(move |interaction, data| {
-                    let _keep_alive = Arc::clone(&lib);
+                    let keep_alive = Arc::clone(&lib);
                     let plugin_name = Arc::clone(&plugin_name);
                     let cmd_name = Arc::clone(&cmd_name);
                     Box::pin(async move {
-                        let _ = &_keep_alive;
-                        dispatch_command(module, &plugin_name, &cmd_name, interaction, data, true)
-                            .await
+                        let res = dispatch_command(
+                            module,
+                            &plugin_name,
+                            &cmd_name,
+                            interaction,
+                            data,
+                            true,
+                        )
+                        .await;
+                        drop(keep_alive);
+                        res
                     })
                 });
                 f
@@ -148,6 +164,7 @@ impl NativeModule {
     }
 
     pub async fn init(&self) -> Result<()> {
+        #[allow(clippy::expect_used)]
         let app_id = *crate::context::CTX
             .application_id
             .get()

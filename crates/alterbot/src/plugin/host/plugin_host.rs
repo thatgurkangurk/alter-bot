@@ -36,12 +36,12 @@ impl PluginHostApi for PluginHost {
         };
 
         let resp = match req {
-            HostRequest::Fs(fs_req) => match fs::handle(&self.plugin_name, fs_req) {
+            HostRequest::Fs(fs_req) => match fs::handle(&self.plugin_name, &fs_req) {
                 Ok(res) => HostResponse::Fs(res),
                 Err(e) => return RResult::RErr(e.into()),
             },
             HostRequest::Config(config_req) => {
-                match config::handle(&self.plugin_name, config_req) {
+                match config::handle(&self.plugin_name, &config_req) {
                     Ok(res) => HostResponse::Config(res),
                     Err(e) => return RResult::RErr(e.into()),
                 }

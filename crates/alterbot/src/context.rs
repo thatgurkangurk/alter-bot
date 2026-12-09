@@ -28,13 +28,16 @@ impl Context {
     }
 
     pub fn interaction(&self) -> InteractionClient<'_> {
+        #[allow(clippy::expect_used)]
         let app_id = *self.application_id.get().expect("application id not set");
+        #[allow(clippy::expect_used)]
         let http = self.http.get().expect("http client not set");
         http.interaction(app_id)
     }
 }
 
 pub fn config() -> alterconfig::Config {
+    #[allow(clippy::expect_used)]
     CTX.config_manager
         .get()
         .expect("config not initialised")
@@ -42,17 +45,20 @@ pub fn config() -> alterconfig::Config {
 }
 
 pub fn http() -> &'static Client {
+    #[allow(clippy::expect_used)]
     CTX.http.get().expect("http client not initialised")
 }
 
 #[allow(dead_code)]
 pub fn http_client() -> &'static ReqwestClient {
+    #[allow(clippy::expect_used)]
     CTX.http_client
         .get()
         .expect("reqwest http client not initialised")
 }
 
 pub fn cache() -> &'static Cache {
+    #[allow(clippy::expect_used)]
     CTX.cache.get().expect("cache not initialised")
 }
 

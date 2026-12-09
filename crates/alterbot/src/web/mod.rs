@@ -47,24 +47,24 @@ pub mod error {
     impl IntoResponse for AppError {
         fn into_response(self) -> Response {
             let (status, message) = match &self {
-                AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.to_string()),
-                AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg.to_string()),
-                AppError::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg.to_string()),
-                AppError::TwilightHttp(err) => {
+                Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.clone()),
+                Self::NotFound(msg) => (StatusCode::NOT_FOUND, msg.clone()),
+                Self::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg.clone()),
+                Self::TwilightHttp(err) => {
                     tracing::error!("discord api error: {:?}", err);
                     (
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "failed to request from discord api".to_string(),
                     )
                 }
-                AppError::TwilightDeserialize(err) => {
+                Self::TwilightDeserialize(err) => {
                     tracing::error!("discord response deserialization error: {:?}", err);
                     (
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "failed to parse discord api response".to_string(),
                     )
                 }
-                AppError::Internal(err) => {
+                Self::Internal(err) => {
                     tracing::error!("internal error: {:?}", err);
                     (
                         StatusCode::INTERNAL_SERVER_ERROR,
