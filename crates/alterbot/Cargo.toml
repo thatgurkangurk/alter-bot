@@ -38,3 +38,6 @@ async-trait = "0.1.92"
 
 axum.workspace = true
 tower-http.workspace = true
+
+[lints]
+workspace = true

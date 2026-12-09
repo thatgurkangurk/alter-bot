@@ -17,3 +17,6 @@ opentelemetry = "0.33.1"
 opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio"] }
 opentelemetry-otlp = { version = "0.33.1", features = ["grpc-tonic", "logs"] }
 opentelemetry-appender-tracing = "0.33.1"
+
+[lints]
+workspace = true
