@@ -76,6 +76,7 @@ fn init_otel_logger(config_manager: &ConfigManager) -> Option<SdkLoggerProvider>
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    #[allow(clippy::expect_used)]
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("Failed to install rustls aws-lc-rs crypto provider");
