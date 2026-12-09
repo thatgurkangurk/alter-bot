@@ -1,6 +1,6 @@
 use std::{fmt, str};
 
-/// taken from https://github.com/serenity-rs/serenity/blob/current/src/utils/token.rs
+/// taken from <https://github.com/serenity-rs/serenity/blob/current/src/utils/token.rs>
 pub fn validate_token(token: Option<&str>) -> Result<(), InvalidToken> {
     let Some(token) = token else {
         return Err(InvalidToken);

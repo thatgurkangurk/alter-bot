@@ -106,16 +106,18 @@ mod manager {
             })
         }
 
+        #[must_use]
         pub fn get_ref(&self) -> Arc<Config> {
             self.inner.load_full()
         }
 
+        #[must_use]
         pub fn get_sync(&self) -> Config {
             (**self.inner.load()).clone()
         }
 
-        pub async fn get(&self) -> Config {
-            self.get_sync()
+        pub fn get(&self) -> std::future::Ready<Config> {
+            std::future::ready(self.get_sync())
         }
 
         pub fn reload_sync(&self) -> Result<()> {
@@ -124,8 +126,8 @@ mod manager {
             Ok(())
         }
 
-        pub async fn reload(&self) -> Result<()> {
-            self.reload_sync()
+        pub fn reload(&self) -> impl Future<Output = Result<()>> {
+            std::future::ready(self.reload_sync())
         }
 
         pub fn watch(&self) -> Result<()> {
