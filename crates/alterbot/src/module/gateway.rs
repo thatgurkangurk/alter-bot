@@ -3,7 +3,10 @@ use std::future::Future;
 use tracing::Instrument;
 use twilight_gateway::{ConfigBuilder, Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt};
 
-use crate::{module::Module, module_manager::MANAGER, register_module};
+use crate::{
+    module::{Module, manager::MANAGER},
+    register_module,
+};
 
 pub struct GatewayModule;
 

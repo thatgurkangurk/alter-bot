@@ -33,8 +33,9 @@ pub struct PluginModule {
         interaction: FfiBytes,
         data: FfiBytes,
     ) -> AbiFuture<RResult<(), RString>>,
-    #[sabi(last_prefix_field)]
     pub handle_http: extern "C" fn(payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>,
+    #[sabi(last_prefix_field)]
+    pub unload: extern "C" fn() -> AbiFuture<RResult<(), RString>>,
 }
 
 impl RootModule for PluginModuleRef {

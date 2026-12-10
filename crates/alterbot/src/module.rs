@@ -1,5 +1,6 @@
 pub mod fun;
 pub mod gateway;
+pub mod manager;
 pub mod misc;
 pub mod ping;
 pub mod plugins;

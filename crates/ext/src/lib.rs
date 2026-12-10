@@ -147,6 +147,7 @@ macro_rules! export {
                     run_command: __alterbot_run_command,
                     autocomplete: __alterbot_autocomplete,
                     handle_http: __alterbot_handle_http,
+                    unload: __alterbot_unload,
                 }
                 .leak_into_prefix();
 
@@ -200,6 +201,24 @@ macro_rules! export {
                     let res = match handle.await {
                         Ok(inner) => inner,
                         Err(e) => Err(format!("plugin init panicked: {e}")),
+                    };
+
+                    match res {
+                        Ok(()) => $crate::abi::FfiResult::ROk(()),
+                        Err(e) => $crate::abi::FfiResult::RErr(e.into()),
+                    }
+                })
+            }
+
+            extern "C" fn __alterbot_unload()
+            -> $crate::abi::AbiFuture<$crate::abi::FfiResult<(), $crate::abi::FfiString>> {
+                $crate::abi::AbiFuture::new(async move {
+                    let handle = $crate::__alterbot_rt()
+                        .spawn(async move { <$plugin as $crate::Guest>::unload().await });
+
+                    let res = match handle.await {
+                        Ok(inner) => inner,
+                        Err(e) => Err(format!("plugin unload panicked: {e}")),
                     };
 
                     match res {

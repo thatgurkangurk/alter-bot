@@ -53,6 +53,10 @@ pub trait Guest: Send + Sync + 'static {
         async { Ok(()) }
     }
 
+    fn unload() -> impl std::future::Future<Output = Result<(), String>> + Send {
+        async { Ok(()) }
+    }
+
     fn handle_event(
         _event: crate::plugin::types::BotEventPayload,
     ) -> impl std::future::Future<Output = Result<(), String>> + Send {

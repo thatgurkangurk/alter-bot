@@ -2,7 +2,6 @@ mod cache;
 pub mod consts;
 mod context;
 mod module;
-mod module_manager;
 mod plugin;
 mod util;
 mod web;
@@ -13,7 +12,7 @@ use reqwest::ClientBuilder;
 use tokio::signal;
 use twilight_http::Client as HttpClient;
 
-use crate::module_manager::MANAGER;
+use crate::module::manager::MANAGER;
 pub use context::CTX;
 
 async fn shutdown_signal() -> anyhow::Result<()> {

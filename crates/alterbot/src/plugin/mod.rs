@@ -71,6 +71,29 @@ fn load_plugin(path: &Path, staging_dir: &Path) -> Result<(PluginModuleRef, Load
     Ok((module, lib))
 }
 
+pub fn load_single_dynamic_plugin(
+    path: &Path,
+    staging_dir: &Path,
+    http: &'static HttpClient,
+    builtin_names: &HashSet<&'static str>,
+) -> Result<NativeModule> {
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_owned();
+
+    let (raw, lib) = load_plugin(path, staging_dir)?;
+    let module = NativeModule::from_raw(raw, file_name, lib, http)?;
+    let name = module.plugin_name();
+
+    if builtin_names.contains(name) {
+        bail!("Dynamic plugin '{name}' conflicts with a built-in module");
+    }
+
+    Ok(module)
+}
+
 pub fn load_dynamic_plugins(
     dir: impl AsRef<Path>,
     http: &'static HttpClient,
@@ -100,19 +123,8 @@ pub fn load_dynamic_plugins(
     entries.sort();
 
     for path in entries {
-        let file_name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default()
-            .to_owned();
-
-        let (raw, lib) = load_plugin(&path, &staging_dir)?;
-        let module = NativeModule::from_raw(raw, file_name, lib, http)?;
+        let module = load_single_dynamic_plugin(&path, &staging_dir, http, builtin_names)?;
         let name = module.plugin_name().to_owned();
-
-        if builtin_names.contains(name.as_str()) {
-            bail!("Dynamic plugin '{name}' conflicts with a built-in module");
-        }
 
         if !seen.insert(name.clone()) {
             bail!(

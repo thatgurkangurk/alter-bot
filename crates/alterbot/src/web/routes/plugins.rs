@@ -52,7 +52,7 @@ async fn forward(
     headers: HeaderMap,
     body: Bytes,
 ) -> AppResult<Response> {
-    let plugin = crate::module_manager::MANAGER
+    let plugin = crate::module::manager::MANAGER
         .plugin(plugin_name)
         .await
         .ok_or_else(|| AppError::NotFound(format!("plugin `{plugin_name}` not found")))?;

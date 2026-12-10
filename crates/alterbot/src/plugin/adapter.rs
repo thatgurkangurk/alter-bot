@@ -178,6 +178,13 @@ impl NativeModule {
             .map_err(|err| anyhow!("Native plugin '{}' init failed: {err}", self.name))
     }
 
+    pub async fn unload(&self) -> Result<()> {
+        (self.module.unload())()
+            .await
+            .into_result()
+            .map_err(|err| anyhow!("Native plugin '{}' unload failed: {err}", self.name))
+    }
+
     pub async fn handle_bot_event(&self, bot_event: BotEvent) -> Result<()> {
         (self.module.handle_event())(bot_event)
             .await
