@@ -14,6 +14,11 @@ struct EventHandler {
     variant: String,
 }
 
+struct IpcHandler {
+    fn_name: String,
+    channel: String,
+}
+
 struct ParsedBody {
     cleaned_items: proc_macro2::TokenStream,
     init_fn: Option<String>,
@@ -22,6 +27,8 @@ struct ParsedBody {
     router_fn: Option<String>,
     has_raw_handle_event: bool,
     event_handlers: Vec<EventHandler>,
+    bus_handlers: Vec<IpcHandler>,
+    rpc_handlers: Vec<IpcHandler>,
 }
 
 pub fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -113,6 +120,11 @@ fn expand_struct(item: proc_macro2::TokenStream, ident: &Ident, args: &PluginArg
 
                 fn depends_on() -> ::std::vec::Vec<::std::string::String> {{
                     <{ident} as __AlterbotPluginMeta>::__alterbot_depends_on()
+                }}
+
+                async fn init() -> ::std::result::Result<(), ::std::string::String> {{
+                    ::alterbot::ipc::init_plugin_ipc(&<Self as ::alterbot::Guest>::name());
+                    ::std::result::Result::Ok(())
                 }}
             }}
 
@@ -272,13 +284,39 @@ fn render_guest_methods(qualifier: &str, parsed: &ParsedBody) -> String {
         ));
     }
 
-    if let Some(init_fn) = &parsed.init_fn {
-        out.push_str(&format!(
-            "async fn init() -> ::std::result::Result<(), ::std::string::String> {{
-                ::alterbot::IntoPluginResult::into_plugin_result({qualifier}::{init_fn}().await)
-            }}\n"
+    //? always seed the plugin's ipc name and register any #[on_bus] / #[rpc] handlers before running user #[init]
+    let mut init_body =
+        String::from("::alterbot::ipc::init_plugin_ipc(&<Self as ::alterbot::Guest>::name());\n");
+
+    for handler in &parsed.bus_handlers {
+        let fn_name = &handler.fn_name;
+        let topic = &handler.channel;
+        init_body.push_str(&format!(
+            "::alterbot::ipc::bus::subscribe({topic:?}, |payload| {qualifier}::{fn_name}(payload))?;\n"
         ));
     }
+
+    for handler in &parsed.rpc_handlers {
+        let fn_name = &handler.fn_name;
+        let method = &handler.channel;
+        init_body.push_str(&format!(
+            "::alterbot::ipc::rpc::register({method:?}, |req| {qualifier}::{fn_name}(req))?;\n"
+        ));
+    }
+
+    if let Some(init_fn) = &parsed.init_fn {
+        init_body.push_str(&format!(
+            "::alterbot::IntoPluginResult::into_plugin_result({qualifier}::{init_fn}().await)"
+        ));
+    } else {
+        init_body.push_str("::std::result::Result::Ok(())");
+    }
+
+    out.push_str(&format!(
+        "async fn init() -> ::std::result::Result<(), ::std::string::String> {{
+            {init_body}
+        }}\n"
+    ));
 
     if let Some(unload_fn) = &parsed.unload_fn {
         out.push_str(&format!(
@@ -328,6 +366,8 @@ fn parse_body(body: proc_macro2::TokenStream) -> Result<ParsedBody, (String, Spa
     let mut router_fn = None;
     let mut has_raw_handle_event = false;
     let mut event_handlers = Vec::new();
+    let mut bus_handlers = Vec::new();
+    let mut rpc_handlers = Vec::new();
 
     let mut i = 0;
     while i < tokens.len() {
@@ -411,6 +451,24 @@ fn parse_body(body: proc_macro2::TokenStream) -> Result<ParsedBody, (String, Spa
                         attr_ranges_to_strip.push((attr_start, attr_end));
                         consumed_custom_attr = true;
                     }
+                    "on_bus" => {
+                        let topic = extract_attr_string(&inner, "on_bus", attr_name.span())?;
+                        bus_handlers.push(IpcHandler {
+                            fn_name: fn_name.clone(),
+                            channel: topic,
+                        });
+                        attr_ranges_to_strip.push((attr_start, attr_end));
+                        consumed_custom_attr = true;
+                    }
+                    "rpc" => {
+                        let method = extract_attr_string(&inner, "rpc", attr_name.span())?;
+                        rpc_handlers.push(IpcHandler {
+                            fn_name: fn_name.clone(),
+                            channel: method,
+                        });
+                        attr_ranges_to_strip.push((attr_start, attr_end));
+                        consumed_custom_attr = true;
+                    }
                     _ => {}
                 }
             }
@@ -449,6 +507,41 @@ fn parse_body(body: proc_macro2::TokenStream) -> Result<ParsedBody, (String, Spa
         router_fn,
         has_raw_handle_event,
         event_handlers,
+        bus_handlers,
+        rpc_handlers,
+    })
+}
+
+//? extracts `"topic"` or `"method"` from `#[on_bus("...")]` / `#[rpc("...")]`
+fn extract_attr_string(
+    inner: &[TokenTree],
+    attr_name: &str,
+    span: Span,
+) -> Result<String, (String, Span)> {
+    let Some(TokenTree::Group(group)) = inner.get(1) else {
+        return Err((
+            format!("`#[{attr_name}(\"...\")]` requires a string argument"),
+            span,
+        ));
+    };
+    if group.delimiter() != Delimiter::Parenthesis {
+        return Err((
+            format!("`#[{attr_name}(\"...\")]` requires parentheses"),
+            group.span(),
+        ));
+    }
+    let args: Vec<TokenTree> = group.stream().into_iter().collect();
+    let [TokenTree::Literal(lit)] = args.as_slice() else {
+        return Err((
+            format!("`#[{attr_name}(\"...\")]` expects a single string literal"),
+            group.span(),
+        ));
+    };
+    unescape_str_literal(lit).ok_or_else(|| {
+        (
+            format!("`#[{attr_name}(\"...\")]` argument must be a string literal"),
+            lit.span(),
+        )
     })
 }
 

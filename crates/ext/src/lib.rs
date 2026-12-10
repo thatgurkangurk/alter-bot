@@ -7,6 +7,7 @@ pub mod abi;
 pub mod config;
 pub mod discord;
 pub mod fs;
+pub mod ipc;
 pub mod plugin;
 #[doc(hidden)]
 pub mod tracing_bridge;

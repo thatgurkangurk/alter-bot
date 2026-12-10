@@ -1,6 +1,6 @@
 mod adapter;
 mod convert;
-mod host;
+pub mod host;
 
 use std::{
     collections::HashSet,

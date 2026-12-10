@@ -3,6 +3,7 @@ mod config;
 mod fs;
 mod guilds;
 mod interactions;
+pub mod ipc;
 mod messages;
 mod plugin_host;
 mod users;

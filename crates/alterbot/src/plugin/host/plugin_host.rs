@@ -9,7 +9,7 @@ use alterbot_ext::{
     },
 };
 
-use super::{TwilightHost, config, fs};
+use super::{TwilightHost, config, fs, ipc};
 
 pub struct PluginHost {
     pub plugin_name: String,
@@ -40,6 +40,10 @@ impl PluginHostApi for PluginHost {
                 Ok(res) => HostResponse::Fs(res),
                 Err(e) => return RResult::RErr(e.into()),
             },
+            HostRequest::Ipc(ipc_req) => match ipc::handle(&self.plugin_name, &ipc_req) {
+                Ok(res) => HostResponse::Ipc(res),
+                Err(e) => return RResult::RErr(e.into()),
+            },
             HostRequest::Config(config_req) => {
                 match config::handle(&self.plugin_name, &config_req) {
                     Ok(res) => HostResponse::Config(res),
@@ -65,6 +69,7 @@ impl PluginHostApi for PluginHost {
 
     fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>> {
         let discord = self.discord.clone();
+        let plugin_name = self.plugin_name.clone();
 
         self.discord.run(async move {
             let req = FfiJson::<AsyncHostRequest>::from(payload)
@@ -74,6 +79,9 @@ impl PluginHostApi for PluginHost {
             let resp = match req {
                 AsyncHostRequest::Discord(discord_req) => {
                     AsyncHostResponse::Discord(discord.handle_discord(discord_req).await?)
+                }
+                AsyncHostRequest::Ipc(ipc_req) => {
+                    AsyncHostResponse::Ipc(ipc::handle_async(&plugin_name, ipc_req).await?)
                 }
                 AsyncHostRequest::Unsupported => {
                     return Err(RString::from("Unsupported async host operation"));

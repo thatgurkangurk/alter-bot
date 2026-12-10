@@ -199,6 +199,8 @@ impl ModuleManager {
                 "plugin unload hook failed"
             );
         }
+        //? tear down the plugin's ipc mailbox, bus subscriptions, and rpc routes after its unload hook finishes
+        crate::plugin::host::ipc::unregister_plugin(plugin.plugin_name());
     }
 }
 

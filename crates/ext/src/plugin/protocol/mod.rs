@@ -3,6 +3,7 @@ pub mod config;
 pub mod discord;
 pub mod fs;
 pub mod http;
+pub mod ipc;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -33,6 +34,7 @@ pub enum HostRequest {
     Fs(FsRequest),
     Config(ConfigRequest),
     Cache(CacheRequest),
+    Ipc(ipc::IpcRequest),
     #[serde(other)]
     Unsupported,
 }
@@ -43,6 +45,7 @@ pub enum HostResponse {
     Fs(FsResponse),
     Config(ConfigResponse),
     Cache(CacheResponse),
+    Ipc(ipc::IpcResponse),
     #[serde(other)]
     Unsupported,
 }
@@ -51,6 +54,7 @@ pub enum HostResponse {
 #[serde(tag = "domain", content = "payload")]
 pub enum AsyncHostRequest {
     Discord(AsyncDiscordRequest),
+    Ipc(ipc::IpcAsyncRequest),
     #[serde(other)]
     Unsupported,
 }
@@ -59,6 +63,7 @@ pub enum AsyncHostRequest {
 #[serde(tag = "domain", content = "payload")]
 pub enum AsyncHostResponse {
     Discord(AsyncDiscordResponse),
+    Ipc(ipc::IpcAsyncResponse),
     #[serde(other)]
     Unsupported,
 }
