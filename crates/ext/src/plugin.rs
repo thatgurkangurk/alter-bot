@@ -27,6 +27,40 @@ mod host_api {
     }
 }
 
+#[doc(hidden)]
+pub trait IntoPluginResult {
+    fn into_plugin_result(self) -> Result<(), String>;
+}
+
+impl IntoPluginResult for () {
+    fn into_plugin_result(self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl<E: std::fmt::Display> IntoPluginResult for Result<(), E> {
+    fn into_plugin_result(self) -> Result<(), String> {
+        self.map_err(|e| e.to_string())
+    }
+}
+
+#[doc(hidden)]
+pub trait IntoPluginRouter {
+    fn into_plugin_router(self) -> Option<axum::Router>;
+}
+
+impl IntoPluginRouter for axum::Router {
+    fn into_plugin_router(self) -> Option<axum::Router> {
+        Some(self)
+    }
+}
+
+impl IntoPluginRouter for Option<axum::Router> {
+    fn into_plugin_router(self) -> Option<axum::Router> {
+        self
+    }
+}
+
 #[allow(clippy::wildcard_imports)]
 pub use host_api::*;
 

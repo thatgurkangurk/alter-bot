@@ -1,5 +1,8 @@
 #![allow(non_local_definitions)]
 
+#[doc(hidden)]
+pub extern crate self as alterbot;
+
 pub mod abi;
 pub mod config;
 pub mod discord;
@@ -9,19 +12,32 @@ pub mod plugin;
 pub mod tracing_bridge;
 pub mod util;
 
+use std::sync::OnceLock;
+
 pub use abi_stable;
-pub use alterbot_macros::{CommandModel, CommandOption, CreateCommand, CreateOption};
+use abi_stable::std_types::RStr;
+pub use alterbot_macros::{CommandModel, CommandOption, CreateCommand, CreateOption, plugin};
 pub use async_ffi;
 pub use axum;
-pub use plugin::Guest;
+#[doc(hidden)]
+pub use plugin::{Guest, IntoPluginResult, IntoPluginRouter};
 pub use twilight_http;
 pub use twilight_interactions;
 pub use twilight_model;
+use twilight_model::{
+    application::interaction::application_command::CommandData,
+    gateway::payload::incoming::InteractionCreate,
+};
 pub use twilight_util;
+
+use crate::{
+    abi::{FfiBytes, FfiJson},
+    plugin::types::{FfiCommandScope, PluginCommand},
+};
 
 pub mod prelude {
     pub use crate::{
-        CommandModel, CommandOption, CreateCommand, CreateOption, Guest, axum, export,
+        CommandModel, CommandOption, CreateCommand, CreateOption, Guest, axum, export, plugin,
         plugin::types::{BotEventPayload, FfiCommandScope, PluginCommand},
         twilight_interactions::command::{
             AutocompleteValue, CommandModel as _, CommandOption as _, CreateCommand as _,
@@ -54,16 +70,6 @@ pub mod prelude {
         },
     };
 }
-
-use std::sync::OnceLock;
-
-use abi::{FfiBytes, FfiJson};
-use abi_stable::std_types::RStr;
-use plugin::types::{FfiCommandScope, PluginCommand};
-use twilight_model::{
-    application::interaction::application_command::CommandData,
-    gateway::payload::incoming::InteractionCreate,
-};
 
 #[doc(hidden)]
 pub fn __alterbot_rt() -> &'static tokio::runtime::Runtime {
