@@ -33,7 +33,7 @@ struct IpcBroker {
     mailboxes: RwLock<HashMap<String, Arc<PluginMailbox>>>,
     // topic -> set of subscribed plugin names
     subscriptions: RwLock<HashMap<String, HashSet<String>>>,
-    // "plugin.method" -> (plugin_name, local_method)
+    // "plugin:method" -> (plugin_name, local_method)
     rpc_routes: RwLock<HashMap<String, (String, String)>>,
     #[allow(clippy::type_complexity)]
     pending_rpcs: Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>,
@@ -93,7 +93,7 @@ pub fn handle(plugin_name: &str, req: &IpcRequest) -> Result<IpcResponse, String
         IpcRequest::RegisterRpc { full_method, .. } => {
             let _ = mailbox(plugin_name);
             let local_method = full_method
-                .strip_prefix(&format!("{plugin_name}."))
+                .strip_prefix(&format!("{plugin_name}:"))
                 .unwrap_or(full_method)
                 .to_owned();
 

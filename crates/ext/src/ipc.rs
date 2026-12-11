@@ -124,7 +124,8 @@ async fn dispatch_rpc(method: &str, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         let Ok(map) = registry().rpc_handlers.read() else {
             return Err("ipc registry lock poisoned".into());
         };
-        let Some(handler) = map.get(method) else {
+        let short_name = method.split_once(':').map_or(method, |(_, rest)| rest);
+        let Some(handler) = map.get(method).or_else(|| map.get(short_name)) else {
             return Err(format!("unknown rpc method `{method}`"));
         };
         handler(bytes)
@@ -192,7 +193,7 @@ pub mod rpc {
     #[allow(clippy::wildcard_imports)]
     use super::*;
 
-    // register an rpc method exposed as `<plugin_name>.<method>`
+    // register an rpc method exposed as `<plugin_name>:<method>`
     pub fn register<Req, Resp, F, Fut>(method: impl Into<String>, handler: F) -> Result<(), String>
     where
         Req: DeserializeOwned + Send + 'static,
@@ -229,7 +230,7 @@ pub mod rpc {
             .insert(method.clone(), wrapped);
 
         ensure_worker_started();
-        let full_method = format!("{plugin}.{method}");
+        let full_method = format!("{plugin}:{method}");
         call_host(RegisterRpc {
             plugin,
             full_method,
@@ -237,7 +238,7 @@ pub mod rpc {
     }
 
     #[allow(clippy::future_not_send)]
-    // call a remote plugin method (e.g. "economy.get_balance")
+    // call a remote plugin method (e.g. "economy:get_balance")
     pub async fn call<Req, Resp>(full_method: &str, request: &Req) -> Result<Resp, String>
     where
         Req: Serialize,
