@@ -177,11 +177,23 @@ macro_rules! export {
                     where
                         S: $crate::serde::Serializer,
                     {
-                        use $crate::serde::ser::SerializeStruct;
-                        let mut state = serializer.serialize_struct("WireCommandScope", 2)?;
-                        state.serialize_field("kind", &self.kind)?;
-                        state.serialize_field("guild_id", &self.guild_id)?;
-                        state.end()
+                        match self.kind {
+                            "Global" => {
+                                serializer.serialize_unit_variant("CommandScope", 0, "Global")
+                            }
+                            "Guild" => {
+                                let guild_id = self.guild_id.unwrap_or_default();
+                                serializer.serialize_newtype_variant(
+                                    "CommandScope",
+                                    1,
+                                    "Guild",
+                                    &guild_id,
+                                )
+                            }
+                            other => Err($crate::serde::ser::Error::custom(format!(
+                                "unknown command scope kind: {other}"
+                            ))),
+                        }
                     }
                 }
 
