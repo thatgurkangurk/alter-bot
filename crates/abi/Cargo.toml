@@ -1,0 +1,17 @@
+[package]
+name = "alterbot-abi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+libloading = ["stabby/libloading", "dep:libloading"]
+
+[dependencies]
+stabby.workspace = true
+libloading = { workspace = true, optional = true }
+
+[lints]
+workspace = true

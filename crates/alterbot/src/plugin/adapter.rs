@@ -1,12 +1,13 @@
 use std::{path::PathBuf, sync::Arc};
 
-use abi_stable::library::RawLibrary;
-use abi_stable::std_types::RResult;
 use alterbot_ext::{
-    abi::{FfiBytes, FfiJson, PluginModuleRef},
-    plugin::types::{BotEvent, FfiCommandScope},
+    abi::{FfiBytes, FfiJson, PluginModule},
+    plugin::types::BotEvent,
 };
 use anyhow::{Context, Result, anyhow};
+use libloading::Library;
+use serde::Deserialize;
+use stabby::string::String as StabbyString;
 use twilight_http::Client as HttpClient;
 use twilight_model::{
     application::{
@@ -19,15 +20,29 @@ use twilight_model::{
 
 use crate::module::{CommandFn, CommandScope, ModuleCommand};
 
+#[derive(Deserialize)]
+struct WireCommandDef {
+    name: String,
+    scope: WireCommandScope,
+    command: Vec<u8>,
+    has_autocomplete: bool,
+}
+
+#[derive(Deserialize)]
+enum WireCommandScope {
+    Global,
+    Guild(u64),
+}
+
 pub(super) struct LoadedLibrary {
-    pub raw: Option<RawLibrary>,
+    pub lib: Option<Library>,
     pub temp_path: PathBuf,
 }
 
 impl Drop for LoadedLibrary {
     fn drop(&mut self) {
-        // Drop RawLibrary (dlclose) BEFORE removing the staged .so file
-        self.raw.take();
+        // Drop Library (dlclose) BEFORE removing the staged .so file
+        self.lib.take();
         let _ = std::fs::remove_file(&self.temp_path);
     }
 }
@@ -37,45 +52,57 @@ pub struct NativeModule {
     file_name: String,
     depends_on: Vec<Arc<str>>,
     http: &'static HttpClient,
-    module: PluginModuleRef,
+    module: PluginModule,
     commands: Vec<ModuleCommand>,
     _lib: Arc<LoadedLibrary>,
 }
 
+fn unpack_unit(res: alterbot_abi::FfiUnitResult) -> std::result::Result<(), String> {
+    let std_res: std::result::Result<(), StabbyString> = res.into();
+    std_res.map_err(String::from)
+}
+
+fn unpack_bytes(res: alterbot_abi::FfiBytesResult) -> std::result::Result<FfiBytes, String> {
+    let std_res: std::result::Result<FfiBytes, StabbyString> = res.into();
+    std_res.map_err(String::from)
+}
+
 impl NativeModule {
     pub async fn handle_http(&self, payload: FfiBytes) -> Result<FfiBytes> {
-        match (self.module.handle_http())(payload).await {
-            RResult::ROk(bytes) => Ok(bytes),
-            RResult::RErr(err) => Err(anyhow!("{err}")),
-        }
+        let res = (self.module.handle_http)(payload).await;
+        unpack_bytes(res).map_err(|err| anyhow!("{err}"))
     }
 
     pub(super) fn from_raw(
-        module: PluginModuleRef,
+        module: PluginModule,
         file_name: String,
         lib: LoadedLibrary,
         http: &'static HttpClient,
     ) -> Result<Self> {
         let lib = Arc::new(lib);
-        let name: Arc<str> = Arc::from((module.name())().into_string());
+        let name: Arc<str> = Arc::from(String::from((module.name)()));
 
-        let depends_on: Vec<Arc<str>> = (module.depends_on())()
+        let depends_on: Vec<Arc<str>> = (module.depends_on)()
             .into_iter()
-            .map(|d| Arc::from(d.into_string()))
+            .map(|d| Arc::from(String::from(d)))
             .collect();
 
-        let raw_commands = (module.commands())();
+        let raw_commands = (module.commands)();
         let mut commands = Vec::with_capacity(raw_commands.len());
 
-        for def in raw_commands {
-            let cmd_name: Arc<str> = Arc::from(def.name.into_string());
+        for cmd_bytes in raw_commands {
+            // FfiCommandDef holds stabby types, so decode via a serde wire struct
+            let def: WireCommandDef = FfiJson::<WireCommandDef>::from(cmd_bytes)
+                .decode()
+                .with_context(|| format!("Failed to decode command definition from '{name}'"))?;
+
+            let cmd_name: Arc<str> = Arc::from(def.name);
             let scope = match def.scope {
-                FfiCommandScope::Global => CommandScope::Global,
-                FfiCommandScope::Guild(id) => CommandScope::Guild(Id::new(id)),
+                WireCommandScope::Global => CommandScope::Global,
+                WireCommandScope::Guild(id) => CommandScope::Guild(Id::new(id)),
             };
 
-            let cmd_model: Command = FfiJson::from(def.command)
-                .decode()
+            let cmd_model: Command = serde_json::from_slice(&def.command)
                 .with_context(|| format!("Failed to decode command '{cmd_name}' from '{name}'"))?;
 
             let run: CommandFn = {
@@ -83,6 +110,7 @@ impl NativeModule {
                 let cmd_name = Arc::clone(&cmd_name);
                 let lib = Arc::clone(&lib);
                 Arc::new(move |interaction, data| {
+                    // keep plugin .so mapped while async command future is alive
                     let keep_alive = Arc::clone(&lib);
                     let plugin_name = Arc::clone(&plugin_name);
                     let cmd_name = Arc::clone(&cmd_name);
@@ -172,29 +200,25 @@ impl NativeModule {
 
         let ctx = crate::plugin::host::make_host_context(self.http, app_id, &self.name);
 
-        (self.module.init())(ctx)
-            .await
-            .into_result()
-            .map_err(|err| anyhow!("Native plugin '{}' init failed: {err}", self.name))
+        let res = (self.module.init)(ctx).await;
+        unpack_unit(res).map_err(|err| anyhow!("Native plugin '{}' init failed: {err}", self.name))
     }
 
     pub async fn unload(&self) -> Result<()> {
-        (self.module.unload())()
-            .await
-            .into_result()
+        let res = (self.module.unload)().await;
+        unpack_unit(res)
             .map_err(|err| anyhow!("Native plugin '{}' unload failed: {err}", self.name))
     }
 
     pub async fn handle_bot_event(&self, bot_event: BotEvent) -> Result<()> {
-        (self.module.handle_event())(bot_event)
-            .await
-            .into_result()
+        let res = (self.module.handle_event)(bot_event.0).await;
+        unpack_unit(res)
             .map_err(|err| anyhow!("Native plugin '{}' handle_event failed: {err}", self.name))
     }
 }
 
 async fn dispatch_command(
-    module: PluginModuleRef,
+    module: PluginModule,
     plugin_name: &str,
     cmd_name: &str,
     mut interaction: Box<InteractionCreate>,
@@ -211,13 +235,13 @@ async fn dispatch_command(
         .map(FfiJson::into_bytes)
         .map_err(|e| anyhow!("Failed to encode InteractionCreate: {e}"))?;
 
-    let fut = if is_autocomplete {
-        (module.autocomplete())(cmd_name.into(), interaction_bytes, data_bytes)
+    let cmd_name_ffi = StabbyString::from(cmd_name);
+    let res = if is_autocomplete {
+        (module.autocomplete)(cmd_name_ffi, interaction_bytes, data_bytes).await
     } else {
-        (module.run_command())(cmd_name.into(), interaction_bytes, data_bytes)
+        (module.run_command)(cmd_name_ffi, interaction_bytes, data_bytes).await
     };
 
-    fut.await
-        .into_result()
+    unpack_unit(res)
         .map_err(|err| anyhow!("Native plugin '{plugin_name}' command '{cmd_name}' failed: {err}"))
 }

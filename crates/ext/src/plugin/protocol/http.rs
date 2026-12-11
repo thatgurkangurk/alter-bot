@@ -1,5 +1,4 @@
 use crate::abi::{FfiBytes, FfiJson};
-use abi_stable::std_types::RString;
 use axum::{
     Router,
     body::Body,
@@ -25,13 +24,13 @@ pub struct PluginHttpResponse {
     pub body: Vec<u8>,
 }
 
-pub async fn dispatch_router(router: Router, payload: FfiBytes) -> Result<FfiBytes, RString> {
+pub async fn dispatch_router(router: Router, payload: FfiBytes) -> Result<FfiBytes, String> {
     let req = FfiJson::<PluginHttpRequest>::from(payload)
         .decode()
-        .map_err(|e| RString::from(format!("Invalid HTTP request payload: {e}")))?;
+        .map_err(|e| format!("Invalid HTTP request payload: {e}"))?;
 
     let method = Method::from_bytes(req.method.as_bytes())
-        .map_err(|e| RString::from(format!("Invalid HTTP method: {e}")))?;
+        .map_err(|e| format!("Invalid HTTP method: {e}"))?;
 
     let mut builder = Request::builder().method(method).uri(&req.uri);
     for (name, val) in &req.headers {
@@ -45,7 +44,7 @@ pub async fn dispatch_router(router: Router, payload: FfiBytes) -> Result<FfiByt
 
     let http_req = builder
         .body(Body::from(req.body))
-        .map_err(|e| RString::from(format!("Failed to build HTTP request: {e}")))?;
+        .map_err(|e| format!("Failed to build HTTP request: {e}"))?;
 
     let resp = router.oneshot(http_req).await.unwrap();
 
@@ -60,7 +59,7 @@ pub async fn dispatch_router(router: Router, payload: FfiBytes) -> Result<FfiByt
         .into_body()
         .collect()
         .await
-        .map_err(|e| RString::from(format!("Failed to read response body: {e}")))?
+        .map_err(|e| format!("Failed to read response body: {e}"))?
         .to_bytes()
         .to_vec();
 
@@ -72,5 +71,5 @@ pub async fn dispatch_router(router: Router, payload: FfiBytes) -> Result<FfiByt
 
     FfiJson::new(&plugin_resp)
         .map(FfiJson::into_bytes)
-        .map_err(|e| RString::from(format!("Failed to serialise HTTP response: {e}")))
+        .map_err(|e| format!("Failed to serialise HTTP response: {e}"))
 }

@@ -34,7 +34,7 @@ impl Drop for HostLogWriter {
         if !msg.is_empty()
             && let Some(host) = HOST.get()
         {
-            host.plugin.log(self.level, msg.into());
+            (host.log)(host.ctx, self.level, msg.into());
         }
     }
 }

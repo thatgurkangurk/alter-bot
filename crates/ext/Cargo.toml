@@ -7,8 +7,6 @@ repository.workspace = true
 
 [dependencies]
 alterconfig = { path = "../alterconfig", default-features = false }
-abi_stable.workspace = true
-async-ffi = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
 twilight-model.workspace = true
 twilight-interactions.workspace = true
@@ -19,11 +17,12 @@ twilight-util = { workspace = true, features = ["builder"] }
 twilight-http = { workspace = true }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
 axum.workspace = true
-tower-http.workspace = true
 http-body-util = "0.1.5"
 tower = "0.5.3"
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
+alterbot-abi = { path = "../abi" }
+stabby.workspace = true
 
 [lints]
 workspace = true

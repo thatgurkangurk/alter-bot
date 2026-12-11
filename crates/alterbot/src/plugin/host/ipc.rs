@@ -7,7 +7,6 @@ use std::{
     },
 };
 
-use abi_stable::std_types::RString;
 use alterbot_ext::plugin::protocol::ipc::{
     IpcAsyncRequest, IpcAsyncResponse, IpcRequest, IpcResponse,
 };
@@ -120,21 +119,21 @@ pub fn handle(plugin_name: &str, req: &IpcRequest) -> Result<IpcResponse, String
 pub async fn handle_async(
     plugin_name: &str,
     req: IpcAsyncRequest,
-) -> Result<IpcAsyncResponse, RString> {
+) -> Result<IpcAsyncResponse, String> {
     match req {
         IpcAsyncRequest::EmitBus { topic, payload } => {
             let targets: Vec<Arc<PluginMailbox>> = {
                 let subs = broker()
                     .subscriptions
                     .read()
-                    .map_err(|_| RString::from("ipc broker lock poisoned"))?;
+                    .map_err(|_| "ipc broker lock poisoned".to_string())?;
                 let Some(plugins) = subs.get(&topic) else {
                     return Ok(IpcAsyncResponse::Ack);
                 };
                 let mailboxes = broker()
                     .mailboxes
                     .read()
-                    .map_err(|_| RString::from("ipc broker lock poisoned"))?;
+                    .map_err(|_| "ipc broker lock poisoned".to_string())?;
                 plugins
                     .iter()
                     .filter_map(|p| mailboxes.get(p).cloned())
@@ -158,20 +157,16 @@ pub async fn handle_async(
                 let routes = broker()
                     .rpc_routes
                     .read()
-                    .map_err(|_| RString::from("ipc broker lock poisoned"))?;
+                    .map_err(|_| "ipc broker lock poisoned".to_string())?;
                 let Some((target_plugin, local_method)) = routes.get(&full_method).cloned() else {
-                    return Err(RString::from(format!(
-                        "no rpc handler registered for `{full_method}`"
-                    )));
+                    return Err(format!("no rpc handler registered for `{full_method}`"));
                 };
                 let mailboxes = broker()
                     .mailboxes
                     .read()
-                    .map_err(|_| RString::from("ipc broker lock poisoned"))?;
+                    .map_err(|_| "ipc broker lock poisoned".to_string())?;
                 let Some(mb) = mailboxes.get(&target_plugin).cloned() else {
-                    return Err(RString::from(format!(
-                        "plugin `{target_plugin}` is not currently loaded"
-                    )));
+                    return Err(format!("plugin `{target_plugin}` is not currently loaded"));
                 };
                 (mb, local_method)
             };
@@ -182,7 +177,7 @@ pub async fn handle_async(
             broker()
                 .pending_rpcs
                 .lock()
-                .map_err(|_| RString::from("ipc broker lock poisoned"))?
+                .map_err(|_| "ipc broker lock poisoned".to_string())?
                 .insert(request_id, tx);
 
             if mb
@@ -197,15 +192,12 @@ pub async fn handle_async(
                 if let Ok(mut pending) = broker().pending_rpcs.lock() {
                     pending.remove(&request_id);
                 }
-                return Err(RString::from(format!(
-                    "target plugin for `{full_method}` disconnected"
-                )));
+                return Err(format!("target plugin for `{full_method}` disconnected"));
             }
 
             let bytes = rx
                 .await
-                .map_err(|_| RString::from(format!("rpc call `{full_method}` cancelled")))?
-                .map_err(RString::from)?;
+                .map_err(|_| format!("rpc call `{full_method}` cancelled"))??;
 
             Ok(IpcAsyncResponse::RpcResult(bytes))
         }

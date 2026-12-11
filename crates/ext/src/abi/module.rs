@@ -1,64 +1,66 @@
-#![allow(clippy::expl_impl_clone_on_copy, clippy::must_use_candidate)]
+#![allow(clippy::must_use_candidate)]
 
-use super::{
-    host::HostContext,
-    types::{AbiFuture, FfiBytes},
-};
-use crate::plugin::types::{BotEvent, FfiCommandDef};
-use abi_stable::{
-    StableAbi,
-    library::{CheckTypeLayout, LibHeader, RootModule, RootModuleError},
-    marker_type::ErasedPrefix,
-    prefix_type::PrefixRef,
-    sabi_types::VersionStrings,
-    std_types::{RResult, RStr, RString, RVec},
+use std::future::Future;
+
+use alterbot_abi::{self, AbiBytesFuture, AbiUnitFuture, FfiBytes, FfiBytesResult, FfiUnitResult};
+use stabby::{
+    result::Result as StabbyResult, string::String as StabbyString, vec::Vec as StabbyVec,
 };
 
-#[repr(C)]
-#[derive(StableAbi)]
-#[sabi(kind(Prefix(prefix_ref = PluginModuleRef)))]
-pub struct PluginModule {
-    pub name: extern "C" fn() -> RString,
-    pub depends_on: extern "C" fn() -> RVec<RString>,
-    pub init: extern "C" fn(host: HostContext) -> AbiFuture<RResult<(), RString>>,
-    pub handle_event: extern "C" fn(event: BotEvent) -> AbiFuture<RResult<(), RString>>,
-    pub commands: extern "C" fn() -> RVec<FfiCommandDef>,
-    pub run_command: extern "C" fn(
-        name: RStr<'_>,
-        interaction: FfiBytes,
-        data: FfiBytes,
-    ) -> AbiFuture<RResult<(), RString>>,
-    pub autocomplete: extern "C" fn(
-        name: RStr<'_>,
-        interaction: FfiBytes,
-        data: FfiBytes,
-    ) -> AbiFuture<RResult<(), RString>>,
-    pub handle_http: extern "C" fn(payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>,
-    #[sabi(last_prefix_field)]
-    pub unload: extern "C" fn() -> AbiFuture<RResult<(), RString>>,
-}
+pub use alterbot_abi::as_byte_slice;
 
-impl RootModule for PluginModuleRef {
-    abi_stable::declare_root_module_statics! {PluginModuleRef}
-    const BASE_NAME: &'static str = "alterbot_plugin";
-    const NAME: &'static str = "alterbot_plugin";
-    const VERSION_STRINGS: VersionStrings = abi_stable::package_version_strings!();
-}
-
-#[must_use]
-pub const fn erase_plugin_module(module: PluginModuleRef) -> PrefixRef<ErasedPrefix> {
-    #[allow(unsafe_code)]
-    unsafe {
-        PrefixRef::<ErasedPrefix>::from_raw::<()>(module.0.to_raw_ptr().cast())
+pub fn into_unit_result(res: Result<(), String>) -> FfiUnitResult {
+    match res {
+        Ok(()) => StabbyResult::Ok(()),
+        Err(err) => StabbyResult::Err(StabbyString::from(err)),
     }
 }
 
-#[must_use]
-pub const fn make_lib_header(
-    constructor: extern "C" fn() -> RResult<PrefixRef<ErasedPrefix>, RootModuleError>,
-) -> LibHeader {
-    #[allow(unsafe_code)]
-    unsafe {
-        LibHeader::from_constructor::<PluginModuleRef>(constructor, CheckTypeLayout::Yes)
+pub fn into_bytes_result(res: Result<Vec<u8>, String>) -> FfiBytesResult {
+    match res {
+        Ok(bytes) => StabbyResult::Ok(FfiBytes::from(bytes)),
+        Err(err) => StabbyResult::Err(StabbyString::from(err)),
     }
+}
+
+pub fn unit_future<F>(fut: F) -> AbiUnitFuture
+where
+    F: Future<Output = Result<(), String>> + Send + Sync + 'static,
+{
+    AbiUnitFuture::new(async move { into_unit_result(fut.await) })
+}
+
+pub fn bytes_future<F>(fut: F) -> AbiBytesFuture
+where
+    F: Future<Output = Result<Vec<u8>, String>> + Send + Sync + 'static,
+{
+    AbiBytesFuture::new(async move { into_bytes_result(fut.await) })
+}
+
+pub fn strings_to_stabby(items: Vec<String>) -> StabbyVec<StabbyString> {
+    let mut out = StabbyVec::with_capacity(items.len());
+    for item in items {
+        out.push(StabbyString::from(item));
+    }
+    out
+}
+
+pub fn bytes_vec_to_stabby(items: Vec<Vec<u8>>) -> StabbyVec<FfiBytes> {
+    let mut out = StabbyVec::with_capacity(items.len());
+    for item in items {
+        out.push(FfiBytes::from(item));
+    }
+    out
+}
+
+pub fn stabby_string_to_std(s: StabbyString) -> String {
+    String::from(s)
+}
+
+pub fn ffi_bytes_to_vec(bytes: FfiBytes) -> Vec<u8> {
+    Vec::from(bytes)
+}
+
+pub fn byte_slice_ref(bytes: &FfiBytes) -> &[u8] {
+    as_byte_slice(bytes).as_slice()
 }

@@ -1,19 +1,11 @@
-use abi_stable::{
-    StableAbi,
-    std_types::{RString, RVec},
-};
-use async_ffi::{FfiFuture, FutureExt};
-use serde::{Serialize, de::DeserializeOwned};
-use std::{
-    future::Future,
-    marker::PhantomData,
-    pin::Pin,
-    task::{Context, Poll},
-};
+use std::marker::PhantomData;
 
-#[repr(transparent)]
-#[derive(StableAbi, Clone, Debug)]
-pub struct FfiBytes(pub RVec<u8>);
+use alterbot_abi::FfiBytes;
+use serde::{Serialize, de::DeserializeOwned};
+
+pub use alterbot_abi::{
+    AbiBytesFuture, AbiUnitFuture, FfiBytesResult, FfiLogLevel, FfiLogRecord, FfiUnitResult,
+};
 
 #[repr(transparent)]
 pub struct FfiJson<T> {
@@ -23,8 +15,9 @@ pub struct FfiJson<T> {
 
 impl<T: Serialize> FfiJson<T> {
     pub fn new(value: &T) -> Result<Self, serde_json::Error> {
+        let bytes = serde_json::to_vec(value)?;
         Ok(Self {
-            inner: FfiBytes(serde_json::to_vec(value)?.into()),
+            inner: FfiBytes::from(bytes),
             _marker: PhantomData,
         })
     }
@@ -32,19 +25,20 @@ impl<T: Serialize> FfiJson<T> {
 
 impl<T: DeserializeOwned> FfiJson<T> {
     pub fn decode(&self) -> Result<T, serde_json::Error> {
-        serde_json::from_slice(&self.inner.0)
+        serde_json::from_slice(self.inner.0.as_slice())
     }
 }
 
 impl<T> FfiJson<T> {
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.inner.0
+    pub const fn as_bytes(&self) -> &[u8] {
+        self.inner.0.as_slice()
     }
 
-    pub fn from_raw_bytes(bytes: impl Into<RVec<u8>>) -> Self {
+    #[must_use]
+    pub fn from_raw_bytes(bytes: Vec<u8>) -> Self {
         Self {
-            inner: FfiBytes(bytes.into()),
+            inner: FfiBytes::from(bytes),
             _marker: PhantomData,
         }
     }
@@ -68,45 +62,4 @@ impl<T> From<FfiJson<T>> for FfiBytes {
     fn from(json: FfiJson<T>) -> Self {
         json.inner
     }
-}
-
-#[repr(transparent)]
-#[derive(StableAbi)]
-pub struct AbiFuture<T>(#[sabi(unsafe_opaque_field)] pub FfiFuture<T>);
-
-impl<T> AbiFuture<T> {
-    pub fn new<F>(fut: F) -> Self
-    where
-        F: Future<Output = T> + Send + 'static,
-    {
-        Self(fut.into_ffi())
-    }
-}
-
-impl<T> Future for AbiFuture<T> {
-    type Output = T;
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        Pin::new(&mut self.0).poll(cx)
-    }
-}
-
-#[repr(u8)]
-#[derive(StableAbi, Clone, Copy, Debug)]
-pub enum FfiLogLevel {
-    Trace = 0,
-    Debug = 1,
-    Info = 2,
-    Warn = 3,
-    Error = 4,
-}
-
-#[repr(C)]
-#[derive(StableAbi, Clone, Debug)]
-pub struct FfiLogRecord {
-    pub level: FfiLogLevel,
-    pub target: RString,
-    pub span: RString,
-    pub message: RString,
-    pub fields: RString,
 }

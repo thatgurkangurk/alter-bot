@@ -1,5 +1,4 @@
 use super::util::{err_str, parse_id};
-use abi_stable::std_types::RString;
 use twilight_http::Client as HttpClient;
 use twilight_model::{
     id::marker::{GuildMarker, UserMarker},
@@ -8,16 +7,13 @@ use twilight_model::{
 
 use alterbot_ext::plugin::protocol::discord::guilds::{GuildRequest, GuildResponse};
 
-pub async fn handle(
-    http: &'static HttpClient,
-    req: GuildRequest,
-) -> Result<GuildResponse, RString> {
+pub async fn handle(http: &'static HttpClient, req: GuildRequest) -> Result<GuildResponse, String> {
     match req {
         GuildRequest::TimeoutMember(v) => {
             timeout_member(http, v.guild_id, v.user_id, v.until_unix_secs).await?;
             Ok(GuildResponse::Unit)
         }
-        GuildRequest::Unsupported => Err(RString::from("Unsupported guild operation")),
+        GuildRequest::Unsupported => Err("Unsupported guild operation".to_string()),
     }
 }
 
@@ -26,7 +22,7 @@ pub(super) async fn timeout_member(
     guild_id: String,
     user_id: String,
     until_unix_secs: Option<i64>,
-) -> Result<(), RString> {
+) -> Result<(), String> {
     let guild_id = parse_id::<GuildMarker>(&guild_id, "guild")?;
     let user_id = parse_id::<UserMarker>(&user_id, "user")?;
     let timestamp = until_unix_secs

@@ -1,31 +1,9 @@
 use crate::abi::{FfiBytes, FfiJson};
-use abi_stable::std_types::RString;
+use alterbot_abi::{self, FfiLogLevel, host_log};
+use stabby::string::String as StabbyString;
 use std::sync::OnceLock;
 
 pub mod protocol;
-
-mod host_api {
-    #![allow(
-        unsafe_code,
-        clippy::must_use_candidate,
-        clippy::cast_ptr_alignment,
-        clippy::used_underscore_binding
-    )]
-
-    use super::host;
-    use crate::abi::{AbiFuture, FfiBytes};
-    use abi_stable::{
-        sabi_trait,
-        std_types::{RResult, RStr, RString},
-    };
-
-    #[sabi_trait]
-    pub trait PluginHostApi: Send + Sync + 'static {
-        fn log(&self, level: host::LogLevel, msg: RStr<'_>);
-        fn call(&self, payload: FfiBytes) -> RResult<FfiBytes, RString>;
-        fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>>;
-    }
-}
 
 #[doc(hidden)]
 pub trait IntoPluginResult {
@@ -61,9 +39,6 @@ impl IntoPluginRouter for Option<axum::Router> {
     }
 }
 
-#[allow(clippy::wildcard_imports)]
-pub use host_api::*;
-
 pub trait Guest: Send + Sync + 'static {
     #[must_use]
     fn name() -> String;
@@ -98,7 +73,7 @@ pub trait Guest: Send + Sync + 'static {
     }
 }
 
-pub async fn handle_guest_http<G: Guest>(payload: FfiBytes) -> Result<FfiBytes, RString> {
+pub async fn handle_guest_http<G: Guest>(payload: FfiBytes) -> Result<FfiBytes, StabbyString> {
     static ROUTER: OnceLock<Option<axum::Router>> = OnceLock::new();
 
     let Some(router) = ROUTER.get_or_init(G::router) else {
@@ -109,41 +84,31 @@ pub async fn handle_guest_http<G: Guest>(payload: FfiBytes) -> Result<FfiBytes, 
         };
         return FfiJson::new(&resp)
             .map(FfiJson::into_bytes)
-            .map_err(|e| RString::from(e.to_string()));
+            .map_err(|e| StabbyString::from(e.to_string()));
     };
 
-    protocol::http::dispatch_router(router.clone(), payload).await
+    protocol::http::dispatch_router(router.clone(), payload)
+        .await
+        .map_err(StabbyString::from)
 }
 
 pub mod host {
-    use crate::abi::HOST;
-    use abi_stable::StableAbi;
+    use super::{FfiLogLevel, host_log};
 
-    #[repr(u8)]
-    #[derive(StableAbi, Copy, Clone, Debug, PartialEq, Eq)]
-    #[allow(unsafe_code)]
-    pub enum LogLevel {
-        Trace,
-        Debug,
-        Info,
-        Warn,
-        Error,
-    }
+    pub type LogLevel = FfiLogLevel;
 
     #[deprecated(
         note = "use the `tracing` crate macros (`tracing::info!`, `tracing::debug!`, etc.) instead"
     )]
     pub fn log(level: LogLevel, msg: &str) {
-        if let Some(ctx) = HOST.get() {
-            ctx.plugin.log(level, msg.into());
-        }
+        host_log(level, msg);
     }
 }
 
 pub mod types {
     use crate::abi::{FfiBytes, FfiJson};
-    use abi_stable::{StableAbi, std_types::RString};
     use serde::{Deserialize, Serialize, de::DeserializeOwned};
+    use stabby::{self, string::String as StabbyString};
     use std::{future::Future, pin::Pin};
     use twilight_model::{
         application::{command::Command, interaction::application_command::CommandData},
@@ -251,8 +216,8 @@ pub mod types {
     }
 
     #[repr(transparent)]
-    #[derive(StableAbi, Clone, Debug)]
-    #[allow(unsafe_code)]
+    #[stabby::stabby]
+    #[derive(Clone, Debug)]
     pub struct BotEvent(pub FfiBytes);
 
     impl BotEvent {
@@ -288,18 +253,18 @@ pub mod types {
     }
 
     #[repr(u8)]
-    #[derive(StableAbi, Clone, Copy, Debug, PartialEq, Eq)]
-    #[allow(unsafe_code)]
+    #[stabby::stabby]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum FfiCommandScope {
         Global,
         Guild(u64),
     }
 
     #[repr(C)]
-    #[derive(StableAbi, Clone, Debug)]
-    #[allow(unsafe_code)]
+    #[stabby::stabby]
+    #[derive(Clone, Debug)]
     pub struct FfiCommandDef {
-        pub name: RString,
+        pub name: StabbyString,
         pub scope: FfiCommandScope,
         pub command: FfiBytes,
         pub has_autocomplete: bool,

@@ -1,96 +1,108 @@
-use abi_stable::std_types::{RResult, RStr, RString};
+use alterbot_abi::{AbiBytesFuture, FfiBytes, FfiLogLevel};
 use alterbot_ext::{
-    abi::{AbiFuture, FfiBytes, FfiJson},
+    abi::FfiJson,
     handle_cache_request,
-    plugin::{
-        PluginHostApi,
-        host::LogLevel,
-        protocol::{AsyncHostRequest, AsyncHostResponse, HostRequest, HostResponse},
-    },
+    plugin::protocol::{AsyncHostRequest, AsyncHostResponse, HostRequest, HostResponse},
 };
+use stabby::{result::Result as StabbyResult, string::String as StabbyString};
 
 use super::{TwilightHost, config, fs, ipc};
 
+#[derive(Clone)]
 pub struct PluginHost {
     pub plugin_name: String,
     pub discord: TwilightHost,
 }
 
-impl PluginHostApi for PluginHost {
-    fn log(&self, level: LogLevel, msg: RStr<'_>) {
+impl PluginHost {
+    pub fn log(&self, level: FfiLogLevel, message: &str) {
         let plugin = self.plugin_name.as_str();
-        let message = msg.as_str();
         match level {
-            LogLevel::Trace => tracing::trace!(target: "alterbot::plugin", "[{plugin}] {message}"),
-            LogLevel::Debug => tracing::debug!(target: "alterbot::plugin", "[{plugin}] {message}"),
-            LogLevel::Info => tracing::info!(target: "alterbot::plugin", "[{plugin}] {message}"),
-            LogLevel::Warn => tracing::warn!(target: "alterbot::plugin", "[{plugin}] {message}"),
-            LogLevel::Error => tracing::error!(target: "alterbot::plugin", "[{plugin}] {message}"),
+            FfiLogLevel::Trace => {
+                tracing::trace!(target: "alterbot::plugin", "[{plugin}] {message}");
+            }
+            FfiLogLevel::Debug => {
+                tracing::debug!(target: "alterbot::plugin", "[{plugin}] {message}");
+            }
+            FfiLogLevel::Info => {
+                tracing::info!(target: "alterbot::plugin", "[{plugin}] {message}");
+            }
+            FfiLogLevel::Warn => {
+                tracing::warn!(target: "alterbot::plugin", "[{plugin}] {message}");
+            }
+            FfiLogLevel::Error => {
+                tracing::error!(target: "alterbot::plugin", "[{plugin}] {message}");
+            }
         }
     }
 
-    fn call(&self, payload: FfiBytes) -> RResult<FfiBytes, RString> {
-        let req = match FfiJson::<HostRequest>::from(payload).decode() {
-            Ok(req) => req,
-            Err(e) => return RResult::RErr(format!("Invalid host request: {e}").into()),
-        };
+    pub fn call_sync(&self, payload: FfiBytes) -> Result<FfiBytes, String> {
+        let req = FfiJson::<HostRequest>::from(payload)
+            .decode()
+            .map_err(|e| format!("Invalid host request: {e}"))?;
 
         let resp = match req {
-            HostRequest::Fs(fs_req) => match fs::handle(&self.plugin_name, &fs_req) {
-                Ok(res) => HostResponse::Fs(res),
-                Err(e) => return RResult::RErr(e.into()),
-            },
-            HostRequest::Ipc(ipc_req) => match ipc::handle(&self.plugin_name, &ipc_req) {
-                Ok(res) => HostResponse::Ipc(res),
-                Err(e) => return RResult::RErr(e.into()),
-            },
+            HostRequest::Fs(fs_req) => HostResponse::Fs(fs::handle(&self.plugin_name, &fs_req)?),
+            HostRequest::Ipc(ipc_req) => {
+                HostResponse::Ipc(ipc::handle(&self.plugin_name, &ipc_req)?)
+            }
             HostRequest::Config(config_req) => {
-                match config::handle(&self.plugin_name, &config_req) {
-                    Ok(res) => HostResponse::Config(res),
-                    Err(e) => return RResult::RErr(e.into()),
-                }
+                HostResponse::Config(config::handle(&self.plugin_name, &config_req)?)
             }
             HostRequest::Cache(cache_req) => {
-                match handle_cache_request!(crate::context::cache(), cache_req) {
-                    Ok(res) => HostResponse::Cache(res),
-                    Err(e) => return RResult::RErr(e.into()),
-                }
+                HostResponse::Cache(handle_cache_request!(crate::context::cache(), cache_req)?)
             }
             HostRequest::Unsupported => {
-                return RResult::RErr("Unsupported host operation".into());
+                return Err("Unsupported host operation".to_string());
             }
         };
 
-        match FfiJson::new(&resp) {
-            Ok(json) => RResult::ROk(json.into_bytes()),
-            Err(e) => RResult::RErr(format!("Failed to serialise host response: {e}").into()),
-        }
+        FfiJson::new(&resp)
+            .map(FfiJson::into_bytes)
+            .map_err(|e| format!("Failed to serialise host response: {e}"))
     }
 
-    fn call_async(&self, payload: FfiBytes) -> AbiFuture<RResult<FfiBytes, RString>> {
+    pub fn call_async_ffi(&self, payload: FfiBytes) -> AbiBytesFuture {
         let discord = self.discord.clone();
         let plugin_name = self.plugin_name.clone();
 
-        self.discord.run(async move {
-            let req = FfiJson::<AsyncHostRequest>::from(payload)
-                .decode()
-                .map_err(|e| RString::from(format!("Invalid async host request: {e}")))?;
-
-            let resp = match req {
-                AsyncHostRequest::Discord(discord_req) => {
-                    AsyncHostResponse::Discord(discord.handle_discord(discord_req).await?)
-                }
-                AsyncHostRequest::Ipc(ipc_req) => {
-                    AsyncHostResponse::Ipc(ipc::handle_async(&plugin_name, ipc_req).await?)
-                }
-                AsyncHostRequest::Unsupported => {
-                    return Err(RString::from("Unsupported async host operation"));
+        AbiBytesFuture::new(async move {
+            let req = match FfiJson::<AsyncHostRequest>::from(payload).decode() {
+                Ok(req) => req,
+                Err(e) => {
+                    return StabbyResult::Err(StabbyString::from(format!(
+                        "Invalid async host request: {e}"
+                    )));
                 }
             };
 
-            FfiJson::new(&resp)
-                .map(FfiJson::into_bytes)
-                .map_err(|e| RString::from(format!("Failed to serialise async host response: {e}")))
+            // clone handle so spawn can borrow discord.rt while the task owns discord
+            let task_discord = discord.clone();
+            let handle = discord.rt.spawn(async move {
+                let resp = match req {
+                    AsyncHostRequest::Discord(discord_req) => {
+                        AsyncHostResponse::Discord(task_discord.handle_discord(discord_req).await?)
+                    }
+                    AsyncHostRequest::Ipc(ipc_req) => {
+                        AsyncHostResponse::Ipc(ipc::handle_async(&plugin_name, ipc_req).await?)
+                    }
+                    AsyncHostRequest::Unsupported => {
+                        return Err("Unsupported async host operation".to_string());
+                    }
+                };
+
+                FfiJson::new(&resp)
+                    .map(FfiJson::into_bytes)
+                    .map_err(|e| format!("Failed to serialise async host response: {e}"))
+            });
+
+            match handle.await {
+                Ok(Ok(bytes)) => StabbyResult::Ok(bytes),
+                Ok(Err(err)) => StabbyResult::Err(StabbyString::from(err)),
+                Err(err) => {
+                    StabbyResult::Err(StabbyString::from(format!("Host task panicked: {err}")))
+                }
+            }
         })
     }
 }

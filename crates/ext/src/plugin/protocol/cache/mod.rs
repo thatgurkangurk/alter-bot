@@ -1,12 +1,12 @@
 mod types;
 
+use alterbot_abi::FfiBytes;
 pub use types::*;
 
 use crate::{
     abi::{FfiJson, HOST},
     plugin::protocol::{HostRequest, HostResponse, SyncHostCall},
 };
-use abi_stable::std_types::RResult;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     collections::{HashSet, VecDeque},
@@ -115,9 +115,10 @@ macro_rules! define_cache_ops {
                     .get()
                     .ok_or_else(|| "plugin host context not initialized".to_string())?;
 
-                let resp_bytes = match ctx.plugin.call(bytes) {
-                    RResult::ROk(bytes) => bytes,
-                    RResult::RErr(err) => return Err(err.into_string()),
+                let std_res: Result<FfiBytes, stabby::string::String> = (ctx.call)(ctx.ctx, bytes).into();
+                let resp_bytes = match std_res {
+                    Ok(bytes) => bytes,
+                    Err(err) => return Err(std::string::String::from(err)),
                 };
 
                 let resp = FfiJson::<HostResponse>::from(resp_bytes)

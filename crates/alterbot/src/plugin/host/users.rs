@@ -1,5 +1,4 @@
 use super::util::{encode_model, err_str, parse_id};
-use abi_stable::std_types::RString;
 use alterbot_ext::abi::FfiBytes;
 use twilight_http::Client as HttpClient;
 use twilight_model::id::marker::{GuildMarker, UserMarker};
@@ -8,7 +7,7 @@ use alterbot_ext::plugin::protocol::discord::users::{UserRequest, UserResponse};
 
 use super::decode_bytes;
 
-pub async fn handle(http: &'static HttpClient, req: UserRequest) -> Result<UserResponse, RString> {
+pub async fn handle(http: &'static HttpClient, req: UserRequest) -> Result<UserResponse, String> {
     match req {
         UserRequest::Get(v) => {
             let bytes = get(http, v.user_id).await?;
@@ -22,11 +21,11 @@ pub async fn handle(http: &'static HttpClient, req: UserRequest) -> Result<UserR
             let bytes = get_member(http, v.guild_id, v.user_id).await?;
             Ok(UserResponse::Member(Box::new(decode_bytes(bytes)?)))
         }
-        UserRequest::Unsupported => Err(RString::from("Unsupported user operation")),
+        UserRequest::Unsupported => Err("Unsupported user operation".to_string()),
     }
 }
 
-pub(super) async fn get(http: &'static HttpClient, uid: String) -> Result<FfiBytes, RString> {
+pub(super) async fn get(http: &'static HttpClient, uid: String) -> Result<FfiBytes, String> {
     let user_id = parse_id::<UserMarker>(&uid, "user")?;
     let u = http
         .user(user_id)
@@ -38,7 +37,7 @@ pub(super) async fn get(http: &'static HttpClient, uid: String) -> Result<FfiByt
     encode_model(&u)
 }
 
-pub(super) async fn current(http: &'static HttpClient) -> Result<FfiBytes, RString> {
+pub(super) async fn current(http: &'static HttpClient) -> Result<FfiBytes, String> {
     let u = http
         .current_user()
         .await
@@ -53,7 +52,7 @@ pub(super) async fn get_member(
     http: &'static HttpClient,
     gid: String,
     uid: String,
-) -> Result<FfiBytes, RString> {
+) -> Result<FfiBytes, String> {
     let guild_id = parse_id::<GuildMarker>(&gid, "guild")?;
     let user_id = parse_id::<UserMarker>(&uid, "user")?;
     let m = http

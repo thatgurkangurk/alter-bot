@@ -9,25 +9,17 @@ mod plugin_host;
 mod users;
 mod util;
 
-use std::future::Future;
-
-use abi_stable::{
-    sabi_trait::TD_Opaque,
-    std_types::{RArc, RResult, RString},
-};
+use alterbot_abi::{AbiBytesFuture, FfiBytes, FfiBytesResult, FfiLogLevel, HostContext};
 use alterbot_ext::{
-    abi::{AbiFuture, FfiBytes, FfiJson, HostContext, PluginHandle},
-    plugin::{
-        PluginHostApi_TO,
-        protocol::discord::{AsyncDiscordRequest, AsyncDiscordResponse},
-    },
+    abi::FfiJson,
+    plugin::protocol::discord::{AsyncDiscordRequest, AsyncDiscordResponse},
 };
 use plugin_host::PluginHost;
 use serde::de::DeserializeOwned;
+use stabby::{result::Result as StabbyResult, string::String as StabbyString};
 use tokio::runtime::Handle as TokioHandle;
 use twilight_http::Client as HttpClient;
 use twilight_model::id::{Id, marker::ApplicationMarker};
-use util::into_rresult;
 
 #[derive(Clone)]
 pub struct TwilightHost {
@@ -49,24 +41,10 @@ impl TwilightHost {
         }
     }
 
-    pub fn run<F, T>(&self, fut: F) -> AbiFuture<RResult<T, RString>>
-    where
-        F: Future<Output = Result<T, RString>> + Send + 'static,
-        T: Send + 'static,
-    {
-        let handle = self.rt.spawn(fut);
-        AbiFuture::new(async move {
-            match handle.await {
-                Ok(res) => into_rresult(res),
-                Err(e) => RResult::RErr(RString::from(format!("Host task panicked: {e}"))),
-            }
-        })
-    }
-
     pub async fn handle_discord(
         &self,
         req: AsyncDiscordRequest,
-    ) -> Result<AsyncDiscordResponse, RString> {
+    ) -> Result<AsyncDiscordResponse, String> {
         match req {
             AsyncDiscordRequest::Messages(req) => Ok(AsyncDiscordResponse::Messages(
                 messages::handle(self.http, req).await?,
@@ -84,16 +62,59 @@ impl TwilightHost {
                 guilds::handle(self.http, req).await?,
             )),
             AsyncDiscordRequest::Unsupported => {
-                Err(RString::from("Unsupported Discord host operation"))
+                Err("Unsupported Discord host operation".to_string())
             }
         }
     }
 }
 
-pub(super) fn decode_bytes<T: DeserializeOwned>(bytes: FfiBytes) -> Result<T, RString> {
+pub(super) fn decode_bytes<T: DeserializeOwned>(bytes: FfiBytes) -> Result<T, String> {
     FfiJson::<T>::from(bytes)
         .decode()
-        .map_err(|e| RString::from(format!("Failed to decode Twilight model: {e}")))
+        .map_err(|e| format!("Failed to decode Twilight model: {e}"))
+}
+
+extern "C" fn host_log_cb(ctx: *const (), level: FfiLogLevel, msg: StabbyString) {
+    if ctx.is_null() {
+        return;
+    }
+    #[allow(unsafe_code)]
+    let host = unsafe { &*ctx.cast::<PluginHost>() };
+    host.log(level, &String::from(msg));
+}
+
+extern "C" fn host_call_cb(ctx: *const (), payload: FfiBytes) -> FfiBytesResult {
+    if ctx.is_null() {
+        return StabbyResult::Err(StabbyString::from("Null HostContext pointer"));
+    }
+    #[allow(unsafe_code)]
+    let host = unsafe { &*ctx.cast::<PluginHost>() };
+    match host.call_sync(payload) {
+        Ok(bytes) => StabbyResult::Ok(bytes),
+        Err(err) => StabbyResult::Err(StabbyString::from(err)),
+    }
+}
+
+extern "C" fn host_call_async_cb(ctx: *const (), payload: FfiBytes) -> AbiBytesFuture {
+    if ctx.is_null() {
+        return AbiBytesFuture::new(async {
+            StabbyResult::Err(StabbyString::from("Null HostContext pointer"))
+        });
+    }
+    #[allow(unsafe_code)]
+    let host = unsafe { &*ctx.cast::<PluginHost>() }.clone();
+    host.call_async_ffi(payload)
+}
+
+extern "C" fn host_drop_ctx_cb(ctx: *const ()) {
+    if ctx.is_null() {
+        return;
+    }
+    #[allow(unsafe_code)]
+    unsafe {
+        // cast const to mut via cast_mut before reclaiming Box ownership
+        drop(Box::from_raw(ctx.cast_mut().cast::<PluginHost>()));
+    }
 }
 
 pub fn make_host_context(
@@ -102,12 +123,17 @@ pub fn make_host_context(
     plugin_name: &str,
 ) -> HostContext {
     let discord = TwilightHost::new(http, application_id, TokioHandle::current());
-    let plugin: PluginHandle = PluginHostApi_TO::from_ptr(
-        RArc::new(PluginHost {
-            plugin_name: plugin_name.to_string(),
-            discord,
-        }),
-        TD_Opaque,
-    );
-    HostContext { plugin }
+    let host = Box::new(PluginHost {
+        plugin_name: plugin_name.to_string(),
+        discord,
+    });
+    let raw_ctx = Box::into_raw(host) as *const ();
+
+    HostContext {
+        ctx: raw_ctx,
+        log: host_log_cb,
+        call: host_call_cb,
+        call_async: host_call_async_cb,
+        drop_ctx: host_drop_ctx_cb,
+    }
 }

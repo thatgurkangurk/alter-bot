@@ -1,6 +1,5 @@
 use super::decode_bytes;
 use super::util::{encode_model, err_str, parse_id};
-use abi_stable::std_types::RString;
 use alterbot_ext::abi::FfiBytes;
 use alterbot_ext::plugin::protocol::discord::messages::{MessageRequest, MessageResponse};
 use twilight_http::{Client as HttpClient, request::channel::reaction::RequestReactionType};
@@ -9,7 +8,7 @@ use twilight_model::id::marker::{ChannelMarker, MessageMarker};
 pub async fn handle(
     http: &'static HttpClient,
     req: MessageRequest,
-) -> Result<MessageResponse, RString> {
+) -> Result<MessageResponse, String> {
     match req {
         MessageRequest::Send(v) => {
             let bytes = send(http, v.channel_id, v.content).await?;
@@ -27,7 +26,7 @@ pub async fn handle(
             react(http, v.channel_id, v.message_id, v.emoji).await?;
             Ok(MessageResponse::Unit)
         }
-        MessageRequest::Unsupported => Err(RString::from("Unsupported message operation")),
+        MessageRequest::Unsupported => Err("Unsupported message operation".to_string()),
     }
 }
 
@@ -35,7 +34,7 @@ pub(super) async fn send(
     http: &'static HttpClient,
     cid: String,
     body: String,
-) -> Result<FfiBytes, RString> {
+) -> Result<FfiBytes, String> {
     let channel_id = parse_id::<ChannelMarker>(&cid, "channel")?;
     let msg = http
         .create_message(channel_id)
@@ -53,7 +52,7 @@ pub(super) async fn reply(
     cid: String,
     mid: String,
     body: String,
-) -> Result<FfiBytes, RString> {
+) -> Result<FfiBytes, String> {
     let channel_id = parse_id::<ChannelMarker>(&cid, "channel")?;
     let message_id = parse_id::<MessageMarker>(&mid, "message")?;
     let msg = http
@@ -72,7 +71,7 @@ pub(super) async fn delete(
     http: &'static HttpClient,
     cid: String,
     mid: String,
-) -> Result<(), RString> {
+) -> Result<(), String> {
     let channel_id = parse_id::<ChannelMarker>(&cid, "channel")?;
     let message_id = parse_id::<MessageMarker>(&mid, "message")?;
     http.delete_message(channel_id, message_id)
@@ -86,7 +85,7 @@ pub(super) async fn react(
     cid: String,
     mid: String,
     emoji: String,
-) -> Result<(), RString> {
+) -> Result<(), String> {
     let channel_id = parse_id::<ChannelMarker>(&cid, "channel")?;
     let message_id = parse_id::<MessageMarker>(&mid, "message")?;
     let reaction = RequestReactionType::Unicode { name: &emoji };
