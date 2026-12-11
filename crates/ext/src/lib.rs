@@ -167,18 +167,44 @@ macro_rules! export {
 
             extern "C" fn __alterbot_commands()
             -> $crate::stabby::vec::Vec<$crate::alterbot_abi::FfiBytes> {
-                #[derive($crate::serde::Serialize)]
                 struct WireCommandScope {
                     kind: &'static str,
                     guild_id: Option<u64>,
                 }
 
-                #[derive($crate::serde::Serialize)]
+                impl $crate::serde::Serialize for WireCommandScope {
+                    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+                    where
+                        S: $crate::serde::Serializer,
+                    {
+                        use $crate::serde::ser::SerializeStruct;
+                        let mut state = serializer.serialize_struct("WireCommandScope", 2)?;
+                        state.serialize_field("kind", &self.kind)?;
+                        state.serialize_field("guild_id", &self.guild_id)?;
+                        state.end()
+                    }
+                }
+
                 struct WireCommandDef<'a> {
                     name: &'a str,
                     scope: WireCommandScope,
                     command: Vec<u8>,
                     has_autocomplete: bool,
+                }
+
+                impl<'a> $crate::serde::Serialize for WireCommandDef<'a> {
+                    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+                    where
+                        S: $crate::serde::Serializer,
+                    {
+                        use $crate::serde::ser::SerializeStruct;
+                        let mut state = serializer.serialize_struct("WireCommandDef", 4)?;
+                        state.serialize_field("name", &self.name)?;
+                        state.serialize_field("scope", &self.scope)?;
+                        state.serialize_field("command", &self.command)?;
+                        state.serialize_field("has_autocomplete", &self.has_autocomplete)?;
+                        state.end()
+                    }
                 }
 
                 <$plugin as $crate::Guest>::commands()
