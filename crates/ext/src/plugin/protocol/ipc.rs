@@ -161,6 +161,7 @@ impl AsyncHostCall for EmitBus {
     }
 
     fn from_response(resp: AsyncHostResponse) -> Result<(), String> {
+        #[allow(clippy::match_wildcard_for_single_variants)]
         match resp {
             AsyncHostResponse::Ipc(IpcAsyncResponse::Ack) => Ok(()),
             AsyncHostResponse::Ipc(IpcAsyncResponse::Unsupported)
@@ -186,6 +187,7 @@ impl AsyncHostCall for CallRpc {
     }
 
     fn from_response(resp: AsyncHostResponse) -> Result<Vec<u8>, String> {
+        #[allow(clippy::match_wildcard_for_single_variants)]
         match resp {
             AsyncHostResponse::Ipc(IpcAsyncResponse::RpcResult(bytes)) => Ok(bytes),
             AsyncHostResponse::Ipc(IpcAsyncResponse::Unsupported)
@@ -213,7 +215,6 @@ impl AsyncHostCall for PollIpc {
         match resp {
             AsyncHostResponse::Ipc(inner) => Ok(inner),
             AsyncHostResponse::Unsupported => Ok(IpcAsyncResponse::Closed),
-            _ => Err("unexpected host response for PollIpc".into()),
         }
     }
 }

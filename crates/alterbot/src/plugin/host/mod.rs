@@ -1,26 +1,16 @@
-mod channels;
 mod config;
 mod fs;
-mod guilds;
-mod interactions;
 pub mod ipc;
-mod messages;
 mod plugin_host;
-mod users;
-mod util;
 
 use alterbot_abi::{AbiBytesFuture, FfiBytes, FfiBytesResult, FfiLogLevel, HostContext};
-use alterbot_ext::{
-    abi::FfiJson,
-    plugin::protocol::discord::{AsyncDiscordRequest, AsyncDiscordResponse},
-};
 use plugin_host::PluginHost;
-use serde::de::DeserializeOwned;
 use stabby::{result::Result as StabbyResult, string::String as StabbyString};
 use tokio::runtime::Handle as TokioHandle;
 use twilight_http::Client as HttpClient;
 use twilight_model::id::{Id, marker::ApplicationMarker};
 
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct TwilightHost {
     http: &'static HttpClient,
@@ -40,38 +30,6 @@ impl TwilightHost {
             rt,
         }
     }
-
-    pub async fn handle_discord(
-        &self,
-        req: AsyncDiscordRequest,
-    ) -> Result<AsyncDiscordResponse, String> {
-        match req {
-            AsyncDiscordRequest::Messages(req) => Ok(AsyncDiscordResponse::Messages(
-                messages::handle(self.http, req).await?,
-            )),
-            AsyncDiscordRequest::Channels(req) => Ok(AsyncDiscordResponse::Channels(
-                channels::handle(self.http, req).await?,
-            )),
-            AsyncDiscordRequest::Users(req) => Ok(AsyncDiscordResponse::Users(
-                users::handle(self.http, req).await?,
-            )),
-            AsyncDiscordRequest::Interactions(req) => Ok(AsyncDiscordResponse::Interactions(
-                interactions::handle(self.http, self.application_id, req).await?,
-            )),
-            AsyncDiscordRequest::Guilds(req) => Ok(AsyncDiscordResponse::Guilds(
-                guilds::handle(self.http, req).await?,
-            )),
-            AsyncDiscordRequest::Unsupported => {
-                Err("Unsupported Discord host operation".to_string())
-            }
-        }
-    }
-}
-
-pub(super) fn decode_bytes<T: DeserializeOwned>(bytes: FfiBytes) -> Result<T, String> {
-    FfiJson::<T>::from(bytes)
-        .decode()
-        .map_err(|e| format!("Failed to decode Twilight model: {e}"))
 }
 
 extern "C" fn host_log_cb(ctx: *const (), level: FfiLogLevel, msg: StabbyString) {

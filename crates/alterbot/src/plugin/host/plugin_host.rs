@@ -76,13 +76,8 @@ impl PluginHost {
                 }
             };
 
-            // clone handle so spawn can borrow discord.rt while the task owns discord
-            let task_discord = discord.clone();
             let handle = discord.rt.spawn(async move {
                 let resp = match req {
-                    AsyncHostRequest::Discord(discord_req) => {
-                        AsyncHostResponse::Discord(task_discord.handle_discord(discord_req).await?)
-                    }
                     AsyncHostRequest::Ipc(ipc_req) => {
                         AsyncHostResponse::Ipc(ipc::handle_async(&plugin_name, ipc_req).await?)
                     }

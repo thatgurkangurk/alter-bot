@@ -1,6 +1,5 @@
 pub mod cache;
 pub mod config;
-pub mod discord;
 pub mod fs;
 pub mod http;
 pub mod ipc;
@@ -10,7 +9,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use self::{
     cache::{CacheRequest, CacheResponse},
     config::{ConfigRequest, ConfigResponse},
-    discord::{AsyncDiscordRequest, AsyncDiscordResponse},
     fs::{FsRequest, FsResponse},
 };
 
@@ -53,7 +51,6 @@ pub enum HostResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "domain", content = "payload")]
 pub enum AsyncHostRequest {
-    Discord(AsyncDiscordRequest),
     Ipc(ipc::IpcAsyncRequest),
     #[serde(other)]
     Unsupported,
@@ -62,7 +59,6 @@ pub enum AsyncHostRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "domain", content = "payload")]
 pub enum AsyncHostResponse {
-    Discord(AsyncDiscordResponse),
     Ipc(ipc::IpcAsyncResponse),
     #[serde(other)]
     Unsupported,
