@@ -3,7 +3,10 @@ use twilight_http::request::channel::reaction::RequestReactionType;
 use crate::{
     discord::http_client,
     twilight_model::{
-        channel::Message,
+        channel::{
+            Message,
+            message::{Embed, component::Component},
+        },
         id::{
             Id,
             marker::{ChannelMarker, MessageMarker},
@@ -40,6 +43,16 @@ fn parse_emoji(emoji: &str) -> RequestReactionType<'_> {
     RequestReactionType::Unicode { name: emoji }
 }
 
+async fn decode_message(
+    response: twilight_http::Response<Message>,
+    context: &str,
+) -> Result<Message, String> {
+    response
+        .model()
+        .await
+        .map_err(|e| format!("failed to deserialize {context} message: {e}"))
+}
+
 pub async fn send(channel_id: &str, content: &str) -> Result<Message, String> {
     let cid = parse_channel_id(channel_id)?;
     let resp = http_client()?
@@ -48,9 +61,7 @@ pub async fn send(channel_id: &str, content: &str) -> Result<Message, String> {
         .await
         .map_err(|e| format!("discord send_message error: {e}"))?;
 
-    resp.model()
-        .await
-        .map_err(|e| format!("failed to decode message model: {e}"))
+    decode_message(resp, "sent").await
 }
 
 pub async fn reply(channel_id: &str, message_id: &str, content: &str) -> Result<Message, String> {
@@ -63,9 +74,7 @@ pub async fn reply(channel_id: &str, message_id: &str, content: &str) -> Result<
         .await
         .map_err(|e| format!("discord reply error: {e}"))?;
 
-    resp.model()
-        .await
-        .map_err(|e| format!("failed to decode reply model: {e}"))
+    decode_message(resp, "reply").await
 }
 
 pub async fn delete(channel_id: &str, message_id: &str) -> Result<(), String> {
@@ -89,4 +98,65 @@ pub async fn react(channel_id: &str, message_id: &str, emoji: &str) -> Result<()
         .map_err(|e| format!("discord react error: {e}"))?;
 
     Ok(())
+}
+
+pub async fn create_message_with_content(
+    channel_id: Id<ChannelMarker>,
+    content: Option<&str>,
+    embeds: &[Embed],
+    components: &[Component],
+) -> Result<Message, String> {
+    let client = http_client()?;
+    let mut req = client.create_message(channel_id);
+
+    if let Some(text) = content {
+        req = req.content(text);
+    }
+    if !embeds.is_empty() {
+        req = req.embeds(embeds);
+    }
+    if !components.is_empty() {
+        req = req.components(components);
+    }
+
+    let resp = req
+        .await
+        .map_err(|e| format!("discord create_message error: {e}"))?;
+
+    decode_message(resp, "created").await
+}
+
+pub async fn create_message(
+    channel_id: Id<ChannelMarker>,
+    embeds: &[Embed],
+    components: &[Component],
+) -> Result<Message, String> {
+    create_message_with_content(channel_id, None, embeds, components).await
+}
+
+pub async fn edit_message(
+    channel_id: Id<ChannelMarker>,
+    message_id: Id<MessageMarker>,
+    content: Option<&str>,
+    embeds: Option<&[Embed]>,
+    components: Option<&[Component]>,
+) -> Result<Message, String> {
+    let client = http_client()?;
+    let mut req = client.update_message(channel_id, message_id);
+
+    if let Some(text) = content {
+        req = req.content(Some(text));
+    }
+    if let Some(embeds) = embeds {
+        req = req.embeds(Some(embeds));
+    }
+    if let Some(components) = components {
+        req = req.components(Some(components));
+    }
+
+    let resp = req
+        .await
+        .map_err(|e| format!("discord update_message error: {e}"))?;
+
+    decode_message(resp, "edited").await
 }
